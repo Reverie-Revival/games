@@ -11,7 +11,8 @@
 //   <script src="../shared/touch-controls.js"></script>
 //   <script> TouchControls.start({ buttons: [ ... ] }); </script>
 // A button looks like:
-//   { label: "Jump", key: " ", left: 3, bottom: 3, size: 24 }      (sizes are in "u" = 1% of the screen's short side)
+//   { label: "Jump", key: " ", kind: "face", color: "#4cd964", right: 10, bottom: 10, size: 13 }   (sizes are in "u" = 1% of the screen height)
+//   kind: "face" (round coloured), "dpad" (cross arm), "pill" (small grey). deco: "hub" adds a non-touch decoration.
 //   Use "right:" or "top:" instead of "left:" or "bottom:" to anchor to another edge.
 //   Optional: small: true (a smaller, fainter button), when: ["over"] (only show in those game states).
 (function () {
@@ -31,30 +32,45 @@
     if (!wantsTouch) return;
     document.documentElement.classList.add("touch-mode");
 
-    const side = config.sidePanel || 32;   // how wide each button panel is, in u
+    const side = config.sidePanel || 34;   // how wide each button panel is, in u
     const css = document.createElement("style");
     css.textContent = `
       html.touch-mode, html.touch-mode body { overscroll-behavior: none; -webkit-user-select: none; user-select: none;
         -webkit-touch-callout: none; touch-action: none; }
       html.touch-mode .help { display: none; }
-      /* Handheld look: the picture sits in the middle in a frame, the buttons live in the side panels. */
-      html.touch-mode { --u: calc(min(100vw, 100vh) / 100); --side: calc(${side} * var(--u)); }
-      html.touch-mode body { width: 100vw; height: 100vh; min-height: 0; margin: 0; overflow: hidden; background: #070918; }
-      html.touch-mode canvas { width: min(calc(100vw - 2 * var(--side)), calc((100vh - 6 * var(--u)) * 16 / 9)) !important;
-        height: auto !important; box-shadow: 0 0 0 calc(1 * var(--u)) #2a3168, 0 0 0 calc(1.8 * var(--u)) #0f1330; }
+      /* u = 1% of the screen height, or of width/2.1 on squarer screens, so the layout never gets too wide. */
+      html.touch-mode { --u: calc(min(100vw / 2.1, 100vh) / 100); --side: calc(${side} * var(--u)); }
+      /* The controller shell: a coloured body with the game in a dark bezel, like a handheld. */
+      html.touch-mode body { width: 100vw; height: 100vh; min-height: 0; margin: 0; overflow: hidden;
+        background:
+          radial-gradient(ellipse at 50% 0%, rgba(255,255,255,0.18), transparent 55%),
+          linear-gradient(180deg, #4b52d8 0%, #343aae 55%, #262b86 100%); }
+      html.touch-mode canvas { width: min(calc(100vw - 2 * var(--side) - 8 * var(--u)), calc((100vh - 16 * var(--u)) * 16 / 9)) !important;
+        height: auto !important; border-radius: calc(1.2 * var(--u)); background: #000;
+        box-shadow: 0 0 0 calc(3 * var(--u)) #0a0b18, 0 0 0 calc(3.5 * var(--u)) #7a80f2,
+                    0 calc(1.5 * var(--u)) calc(4 * var(--u)) calc(3 * var(--u)) rgba(0,0,0,0.45); }
       #tc-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
-      .tc-btn { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center;
-        width: calc(var(--s) * var(--u)); height: calc(var(--s) * var(--u)); border-radius: 50%;
-        background: rgba(40, 52, 120, 0.9); border: 0.5vmin solid rgba(190, 210, 255, 0.6);
-        color: #fff; font: 700 calc(var(--s) * var(--u) * 0.2) system-ui, sans-serif; line-height: 1.05;
-        pointer-events: auto; touch-action: none; box-sizing: border-box; }
-      .tc-btn.arrow { font-size: calc(var(--s) * var(--u) * 0.5); }
-      .tc-btn.small { background: rgba(40, 52, 120, 0.8); font-size: calc(var(--s) * var(--u) * 0.26); }
-      .tc-btn.pill { border-radius: 999px; width: calc(var(--s) * var(--u) * 2.2); }
-      .tc-btn.down { background: rgba(120, 190, 255, 0.85); color: #0d1026; }
+      .tc-btn, .tc-deco { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center;
+        width: calc(var(--s) * var(--u)); height: calc(var(--s) * var(--u)); box-sizing: border-box;
+        font: 800 calc(var(--s) * var(--u) * 0.2) system-ui, sans-serif; line-height: 1.05; color: #fff; }
+      .tc-btn { pointer-events: auto; touch-action: none; cursor: pointer;
+        box-shadow: 0 calc(0.7 * var(--u)) 0 rgba(0,0,0,0.35), inset 0 calc(0.4 * var(--u)) 0 rgba(255,255,255,0.35); }
+      /* round coloured action buttons (A / B / X / Y style) */
+      .tc-btn.face { border-radius: 50%; background: var(--c, #ccc); border: calc(0.4 * var(--u)) solid rgba(0,0,0,0.25);
+        color: #101226; text-shadow: 0 1px 0 rgba(255,255,255,0.4); }
+      /* plus-shaped direction pad */
+      .tc-btn.dpad { border-radius: calc(1.6 * var(--u)); background: linear-gradient(180deg, #4a4f6e, #2a2d45);
+        border: calc(0.4 * var(--u)) solid #14162a; font-size: calc(var(--s) * var(--u) * 0.5); }
+      .tc-deco.hub { border-radius: 50%; background: #1f2238; box-shadow: inset 0 0 0 calc(0.6 * var(--u)) #14162a; }
+      /* small grey pill buttons (items, pause, sound, start) */
+      .tc-btn.pill { border-radius: 999px; background: linear-gradient(180deg, #6b7090, #474b6a);
+        border: calc(0.3 * var(--u)) solid #1b1e36; width: calc(var(--s) * var(--u) * 1.6); height: calc(var(--s) * var(--u) * 0.7);
+        font-size: calc(var(--s) * var(--u) * 0.28); }
+      .tc-btn.pill.accent { background: linear-gradient(180deg, #ffd84a, #f0a81c); color: #2a1c00; }
       .tc-btn.hidden { display: none; }
+      .tc-btn.down { transform: translateY(calc(0.5 * var(--u))) scale(0.95); filter: brightness(0.75); box-shadow: none; }
       #tc-rotate { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center;
-        background: #0d1026; color: #eef0ff; font: 700 6vw system-ui, sans-serif; text-align: center; padding: 10vw; }
+        background: #262b86; color: #eef0ff; font: 700 6vw system-ui, sans-serif; text-align: center; padding: 10vw; }
       @media (orientation: portrait) { html.touch-mode #tc-rotate { display: flex; } }
     `;
     document.head.appendChild(css);
@@ -69,15 +85,16 @@
     const els = [];
     for (const b of config.buttons) {
       const el = document.createElement("div");
-      el.className = "tc-btn" + (b.small ? " small" : "") + (b.pill ? " pill" : "") + (/^[←→↑↓]$/.test(b.label) ? " arrow" : "");
-      el.textContent = b.label;
-      el.style.setProperty("--s", b.size || 16);
+      el.className = (b.deco ? "tc-deco " + b.deco : "tc-btn " + (b.kind || "face")) + (b.accent ? " accent" : "");
+      el.textContent = b.label || "";
+      el.style.setProperty("--s", b.size || 12);
+      if (b.color) el.style.setProperty("--c", b.color);
       for (const edge of ["left", "right", "top", "bottom"]) {
         if (b[edge] !== undefined) el.style[edge] = "calc(" + b[edge] + " * var(--u))";
       }
       el._b = b;
       layer.appendChild(el);
-      els.push(el);
+      if (!b.deco) els.push(el);
     }
 
     // Each finger is followed separately, so you can hold Right, tap Jump and slide between buttons.
