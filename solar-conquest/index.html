@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solar Conquest</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <a class="home" href="../index.html" title="Back to all games">&larr; Games</a>
+      <h1>Solar Conquest</h1>
+      <div id="turnBox">
+        <span id="turnChip"></span>
+        <span id="steps">
+          <span data-step="reinforce">1 Reinforce</span>
+          <span data-step="attack">2 Attack</span>
+          <span data-step="fortify">3 Fortify</span>
+        </span>
+      </div>
+      <button id="cardsBtn" title="Your cards">Cards</button>
+      <button id="namesBtn" title="Show or hide territory names on the map">Names: off</button>
+      <button id="helpBtn" title="How to play">?</button>
+    </header>
+
+    <main id="stage">
+      <canvas id="map" aria-label="Solar system map"></canvas>
+      <div id="tip" hidden></div>
+    </main>
+
+    <footer id="bottom">
+      <div id="left">
+        <div id="msg"></div>
+        <div id="panel"></div>
+      </div>
+      <div id="dice"></div>
+      <div id="board"></div>
+    </footer>
+  </div>
+
+  <!-- Setup screen: choose players and names -->
+  <div id="setup" class="overlay">
+    <div class="card">
+      <h2>Solar Conquest</h2>
+      <p class="sub">Conquer the planets, moons and asteroids. Be the last commander standing.</p>
+      <h3>How many players?</h3>
+      <div id="countBtns"></div>
+      <div id="nameRows"></div>
+      <p class="note">Humans share this screen and take turns. Computer players move by themselves (only Easy for now; harder levels come later).</p>
+      <button id="startBtn" class="big">Start the war</button>
+    </div>
+  </div>
+
+  <!-- How to play -->
+  <div id="help" class="overlay" hidden>
+    <div class="card wide">
+      <h2>How to play</h2>
+      <ol>
+        <li><b>Reinforce.</b> At the start of your turn you get new ships: your territories &divide; 3 (at least 3), plus a bonus for owning a whole planet or belt. Click your territories to place them. Pick 1, 5 or 10 at a time. Right-click takes back a ship you just placed.</li>
+        <li><b>Attack.</b> Click your territory (it needs 2+ ships), then an enemy next to it. <b>Attack!</b> rolls the dice once; <b>Blitz!</b> keeps rolling. The attacker rolls up to 3 dice, the defender up to 2. Highest beats highest, next beats next, and <b>ties go to the defender</b>. Capture a territory and you move ships in.</li>
+        <li><b>Fortify.</b> Once at the end, slide ships from one territory to another of yours connected by a chain of your territories. Then your turn is over.</li>
+      </ol>
+      <p><b>Cards:</b> capture at least one territory in a turn and you earn a card when it ends. A set is <b>3 of the same kind</b> (Probe, Rover, Rocket) or <b>one of each</b>; a <b>Comet</b> counts as anything. Trade a set in while reinforcing for bonus ships: 4, 6, 8, 10, 12, 15, then 5 more each time. If you own a territory shown on one of the cards, it gets 2 extra ships. Holding 5 cards means you <b>must</b> trade. Wipe a player out and you take their cards.</p>
+      <p><b>Ships:</b> a <b>Scout</b> is 1, a <b>Cruiser</b> is 5 and a <b>Space Station</b> is 10. The number on each territory is the real count.</p>
+      <p><b>Lanes:</b> dotted lines join territories on different planets. The glowing curve is the <b>Sun Slingshot</b> between Mercury and Neptune.</p>
+      <p><b>Win</b> by owning every territory. Planet bonuses are shown by each planet's name.</p>
+      <button id="helpClose" class="big">Got it</button>
+    </div>
+  </div>
+
+  <div id="winner" class="overlay" hidden>
+    <div class="card">
+      <h2 id="winText"></h2>
+      <p class="sub">rules the whole solar system!</p>
+      <button id="againBtn" class="big">Play again</button>
+    </div>
+  </div>
+
+  <!-- Cards -->
+  <div id="cards" class="overlay" hidden>
+    <div class="card wide">
+      <h2>Your cards</h2>
+      <p id="cardInfo" class="sub"></p>
+      <div id="hand"></div>
+      <div class="row">
+        <button id="tradeBtn" class="big">Trade 3 cards</button>
+        <button id="cardsClose">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hand-over screen so players don't see each other's cards -->
+  <div id="pass" class="overlay" hidden>
+    <div class="card">
+      <h2 id="passText"></h2>
+      <p class="sub">Pass the screen over. Ready?</p>
+      <button id="passBtn" class="big">I'm ready</button>
+    </div>
+  </div>
+
+  <div id="toast" hidden></div>
+
+  <script src="map.js"></script>
+  <script src="look.js"></script>
+  <script src="rules.js"></script>
+  <script src="ai.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

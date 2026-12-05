@@ -1,0 +1,36 @@
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #0d1026;
+  color: #aab0d8;
+  font-family: system-ui, sans-serif;
+}
+
+/* Fill the window as far as possible while keeping the 4:3 game shape. */
+canvas {
+  width: min(95vw, calc((100vh - 70px) * 4 / 3));
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  background: #070920;
+}
+
+.help {
+  margin: 12px 0 0;
+  padding: 0 16px;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.help a { color: #8fd3ff; }
+
+kbd {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #262c5c;
+  color: #eef0ff;
+  font: inherit;
+}

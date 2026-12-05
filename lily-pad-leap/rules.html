@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lily Pad Leap: Rules and Pick-ups</title>
+  <style>
+    body {
+      margin: 0 auto;
+      max-width: 760px;
+      padding: 24px 18px 48px;
+      background: #12301f;
+      color: #e4f7df;
+      font-family: system-ui, sans-serif;
+      font-size: 1.05rem;
+      line-height: 1.5;
+    }
+    h1 { color: #b8f28c; margin-bottom: 4px; }
+    h2 { color: #ffe066; margin-top: 32px; }
+    a { color: #ffd166; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { padding: 8px 10px; border-bottom: 1px solid #1f4a30; text-align: left; vertical-align: top; }
+    th { color: #a9e8a0; }
+    .icon { font-size: 1.6rem; width: 2.2em; text-align: center; }
+    kbd { padding: 1px 6px; border-radius: 4px; background: #1f4a30; font-family: inherit; }
+    .soon { color: #8aa894; }
+  </style>
+</head>
+<body>
+  <h1>🐸 Lily Pad Leap</h1>
+  <p>Help Pip the frog hop home to Lily Lagoon, at the top of the screen.
+     <a href="index.html">Back to the game</a></p>
+
+  <h2>How to play</h2>
+  <table>
+    <tr><td><kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd></td><td>Hop one square. If Pip is facing sideways, <kbd>↑</kbd> or <kbd>↓</kbd> first turns Pip around. Press it again to hop.</td></tr>
+    <tr><td><kbd>Space</kbd></td><td>Stick out your tongue to catch bugs. It shoots the way Pip is facing.</td></tr>
+    <tr><td><kbd>P</kbd> / <kbd>M</kbd></td><td>Pause / sound on and off.</td></tr>
+    <tr><td>Tablet</td><td>Swipe to hop. Tap to stick out your tongue.</td></tr>
+  </table>
+
+  <h2>Watch out!</h2>
+  <ul>
+    <li><b>Roads:</b> if a car, scooter, tractor, motorbike, hay bale, hay wagon or the ice cream truck bumps you, BONK! You lose a heart.</li>
+    <li><b>Beavers</b> (Stage 3): some logs have a beaver sitting on the back end. Watch its tail. When it goes <b>UP</b> (and a red circle shows), a moment later it SLAPS, and anyone standing near that beaver gets knocked into the creek. Stand on the other end of the log and you're fine.</li>
+    <li><b>Chewed logs</b> (Stage 3): beavers have been chewing! These logs get shorter and shorter as they float across. Stay near the front end.</li>
+    <li><b>Diving logs</b> (Stage 3): they shiver and bubble, then sink out of sight for a moment. Hop off before they go, or SPLASH!</li>
+    <li><b>Wind gusts</b> (Stage 4): leaves blow across the screen first (and "WIND" shows which way). A moment later the gust pushes you one square sideways, or two squares in a double gust. In some levels the gust also shoves the logs and lily pads: rafts going with the wind zoom ahead, and rafts going against it slow down.</li>
+    <li><b>Tumbleweeds</b> (Stage 4): dry bushes rolling fast down the dusty trails. Bump one and BONK!</li>
+    <li><b>Night</b> (Stage 5): it's dark! You can only see around Pip, in car headlights and around golden fireflies. Catch a firefly and the pond lights up. <b>Bats</b> flit along the dark grass: look for their red eyes.</li>
+    <li><b>Crows</b> (Stage 6): a dark shadow grows on the ground, and a red ring shows where the crow will land. Hop out before it lands, or PECK! Some crows go after bugs instead and steal them. In later levels a <b>red stripe</b> across a whole row means a crow is about to fly along that entire row: hop off it!</li>
+    <li><b>Storms</b> (Stage 7): thunder and lightning flashes are just for show, but a <b>yellow ring</b> on the ground means a real lightning strike is coming. Hop out of the ring, or ZAP! Roads <b>flood</b>: water creeps in (and "FLOOD!" flashes), then the road is a river of logs for a while. If you're standing on the road when it floods, a log floats under you. Then the water drains and the cars come back (they're see-through for a moment, so hop off in time).</li>
+    <li><b>Geese</b> (Stage 2): they waddle back and forth on the grass. Bump one and HONK! You get pushed back one row. Careful, that row might be a road or a river!</li>
+    <li><b>Rivers:</b> you can only stand on logs and lily pads. Miss one, or ride it off the side of the screen, and SPLASH! You lose a heart.</li>
+    <li><b>The timer:</b> every level has a timer (the green bar at the top). If it runs out, you lose a heart. Each level's timer is a bit shorter than the last.</li>
+    <li>After you lose a heart, you start again from the bottom with a fresh timer. Lose them all and it's game over.</li>
+  </ul>
+
+  <h2>Points</h2>
+  <table>
+    <tr><td class="icon">⬆️</td><td>Every new row you reach</td><td>10</td></tr>
+    <tr><td class="icon">🪰</td><td>Fly</td><td>10</td></tr>
+    <tr><td class="icon">🐉</td><td>Dragonfly (fast and zippy)</td><td>25</td></tr>
+    <tr><td class="icon">✨</td><td>Golden firefly (it only shows up sometimes, and it blinks before it flies away)</td><td>100</td></tr>
+    <tr><td class="icon">🏁</td><td>Finishing a level</td><td>100</td></tr>
+    <tr><td class="icon">⏱️</td><td>Time bonus: for every second left on the timer</td><td>2</td></tr>
+    <tr><td class="icon">⭐</td><td>Beating a boss</td><td>500, plus an extra heart</td></tr>
+  </table>
+
+  <h2>Pick-ups</h2>
+  <p>From Level 2 on, a pick-up sometimes floats by on a lily pad. Hop onto that pad to grab it.
+     It sinks away if you wait too long (it blinks first). The ones that wear off show up at
+     the bottom left of the screen, with the seconds they have left.</p>
+  <table>
+    <tr><th></th><th>Pick-up</th><th>What it does</th></tr>
+    <tr><td class="icon">🌸</td><td>Golden Lotus</td><td>50 bonus points.</td></tr>
+    <tr><td class="icon">❤️</td><td>Heart</td><td>An extra heart (up to 7). It's rare!</td></tr>
+    <tr><td class="icon">🫧</td><td>Bubble</td><td>Saves you from one bonk or splash. POP, and you're back on the last grass you stood on. It stays with you until it pops, even into the next level. (It can't stop the timer.)</td></tr>
+    <tr><td class="icon">👅</td><td>Super Tongue</td><td>Your tongue reaches twice as far, for 10 seconds.</td></tr>
+    <tr><td class="icon">🐌</td><td>Snail Shell</td><td>Everything on the roads and rivers slows way down, for 5 seconds.</td></tr>
+    <tr><td class="icon">🍯</td><td>Honey Drop</td><td>All the bugs fly over to you, for 8 seconds. Get ready to catch them!</td></tr>
+  </table>
+
+  <h2>Stages and bosses</h2>
+  <p>Every stage has 5 levels. Each level is harder than the last: things move faster, there's
+     less time, and new things try to stop you. A card at the start of each level tells you
+     what's new. <b>Level 5 is always a boss.</b> Beat the boss to clear the stage.</p>
+  <table>
+    <tr><th>Stage</th><th>Boss</th></tr>
+    <tr><td>1. Sunny Meadow</td><td><b>Bullfrog Boris</b> is hogging Lily Lagoon. Win his bug-eating contest:
+        eat 8 bugs before he does (golden fireflies count as 3). If Boris gets there first, the contest
+        starts over. Win, and he hops away so you can get home.</td></tr>
+    <tr><td>2. Busy Farm Road</td><td><b>Gertie the Giant Goose</b> waddles back and forth along the middle meadow in a terrible mood.
+        If you bump into her, you lose a heart (she can only hurt you on her own row). To calm her down,
+        catch a golden corn cob (with your tongue, or by hopping onto it), hop onto Gertie's row, and
+        press <kbd>Space</kbd>: Pip spits the corn toward her. Feed her 3 cobs, and she flies away happy. If you
+        miss, get a little closer and try again with the next cob.</td></tr>
+    <tr><td>3. Beaver Creek</td><td><b>Chief Chomper</b>'s dam blocks the way to Lily Lagoon. Seven sticks poke out of the dam, and
+        three of them <b>glow gold</b>: those are loose. Stand on a log or lily pad in the water just below the dam,
+        face up and flick your tongue at a glowing stick to pull it out. Chomper waddles along the dam, and any stick
+        he's standing near is guarded, so wait for him to waddle off! Pull all 3 glowing sticks and the dam breaks.
+        (From the second row up from the dam your tongue is too short, unless you have a Super Tongue.)</td></tr>
+    <tr><td>4. Windy Day</td><td><b>Whirly the Whirlwind</b> blew the lagoon away! Only one <b>golden lily pad</b> drifts across the top.
+        Wait on the grass below it, hop on when it's right above you, then hop up to the shore. Whirly roams the
+        middle of the screen. If she touches you, she spins you back two rows (to the next safe grass). Wind gusts keep blowing, too.</td></tr>
+    <tr><td>5. Night Pond</td><td><b>Professor Hoot</b>'s lantern has gone out! Catch 5 golden fireflies with your tongue to light it. Many fireflies
+        come out in this level. Hoot sweeps two bright spotlight eyes across the pond. If a spotlight catches you, you go back
+        to the start (no heart lost, but the timer keeps going). Light the lantern and the way to the lagoon opens.</td></tr>
+    <tr><td>6. Crow Country</td><td><b>Big Beak</b> is a giant crow who dives at wherever you're standing. His big shadow drifts around, then a smaller shadow
+        follows you and locks on: hop out of the red ring! After he lands he rests for a few seconds (he rides along if he lands on a
+        log). That's your chance: flick your tongue at his glowing <b>tail feathers</b> to tickle him. 3 tickles and he flies off giggling.</td></tr>
+    <tr><td>7. Stormy Lagoon</td><td><b>The Great Flood</b>: there's no creature to beat, just the water! Starting a few seconds in, the rows flood one
+        at a time from the bottom up (the HUD counts down to the next one), turning into rivers of logs. Race up to the lagoon, and
+        watch out for lightning. If you're standing in a row when it floods, a log floats under you.</td></tr>
+  </table>
+
+  <h2>Pick a Level</h2>
+  <p>On the title screen, choose <b>Pick a Level</b> (or press <kbd>L</kbd>) to play any level you've already
+     beaten, or the next one after it. Levels unlock as you beat them. You start with 5 hearts and 0 points.</p>
+
+  <h2>Top Frogs</h2>
+  <p>When the game ends, if you got onto a list, type your name. There are two lists: <b>Most
+     Points</b> and <b>Furthest Level</b>. They're saved in this browser, so a tablet keeps its
+     own lists.</p>
+
+  <p><a href="index.html">Back to the game</a></p>
+</body>
+</html>

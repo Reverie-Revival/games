@@ -1,0 +1,75 @@
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #12301f;
+  color: #e4f7df;
+  font-family: system-ui, sans-serif;
+}
+
+/* Fill the window as far as possible while keeping the 4:3 game shape. */
+canvas {
+  width: min(98vw, calc((100vh - 50px) * 4 / 3));
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  background: #74c44f;
+  touch-action: none;   /* swipes shouldn't scroll or zoom the page on tablets */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The canvas sits in a box so the name entry can float on top of it. */
+.stage {
+  position: relative;
+  line-height: 0;
+}
+
+.name-entry {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  gap: 8px;
+  line-height: normal;
+}
+
+.name-entry[hidden] { display: none; }
+
+.name-entry input,
+.name-entry button {
+  font: bold 1.3rem system-ui, sans-serif;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 3px solid #b8f28c;
+}
+
+.name-entry input {
+  width: 12ch;
+  background: #f4fff0;
+  color: #1f4a30;
+}
+
+.name-entry button {
+  background: #3fa34d;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.help {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.help a { color: #ffd166; }
+
+kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #1f4a30;
+  font-family: inherit;
+}

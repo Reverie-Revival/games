@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lily Pad Leap</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- The whole game is drawn on this canvas by game.js. -->
+  <div class="stage">
+    <canvas id="game" aria-label="Lily Pad Leap frog hopping game"></canvas>
+
+    <!-- The name box for the Top Frogs list. game.js shows it when needed. -->
+    <div id="name-entry" class="name-entry" hidden>
+      <input id="name-input" type="text" maxlength="10" placeholder="Your name" autocomplete="off" aria-label="Your name">
+      <button id="name-save" type="button">Save</button>
+    </div>
+  </div>
+
+  <p class="help">
+    <kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd> hop ·
+    <kbd>Space</kbd> tongue (catch bugs!) ·
+    <kbd>P</kbd> pause · <kbd>M</kbd> sound on/off ·
+    tablet: swipe to hop, tap for tongue ·
+    <a href="rules.html" target="_blank">Rules &amp; pick-ups</a> ·
+    <a href="../index.html">All games</a>
+  </p>
+
+  <script src="game.js"></script>
+</body>
+</html>
