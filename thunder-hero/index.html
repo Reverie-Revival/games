@@ -19,7 +19,7 @@
   <script src="game.js"></script>
 
   <!-- Touch controller for iPads: left hand moves, right hand acts. Each button sends a keyboard key. -->
-  <script src="../shared/touch-controls.js"></script>
+  <script src="../shared/touch-controls.js?v=5"></script>
   <script>
     TouchControls.start({
       tapKey: "Enter",
@@ -32,16 +32,16 @@
         { label: "↑", key: "ArrowUp",    kind: "dpad", size: 10.5, left: 11.25, bottom: 35.25 },
         { label: "↓", key: "ArrowDown",  kind: "dpad", size: 10.5, left: 11.25, bottom: 14.25 },
         // Right thumb: coloured action buttons in a diamond
-        { label: "Jump",   key: " ",     kind: "face", color: "#4cd964", size: 13,   right: 10,    bottom: 10.5 },
-        { label: "Attack", key: "x",     kind: "face", color: "#ff5d5d", size: 11.5, right: 21.75, bottom: 22.25 },
-        { label: "Dash",   key: "Shift", kind: "face", color: "#ffd23f", size: 11.5, right: 10.75, bottom: 33.25 },
-        { label: "Finish", key: "z",     kind: "face", color: "#59b3ff", size: 11.5, right: 0.2,   bottom: 22.25 },
-        { label: "Zap",    key: "v",     kind: "face", color: "#ff7ad9", size: 8,    right: 12.5,  bottom: 49 },
+        { label: "Jump", icon: "⬆️",   key: " ",     kind: "face", color: "#22c55e", size: 13,   right: 10,    bottom: 10.5 },
+        { label: "Attack", icon: "⚔️", key: "x",     kind: "face", color: "#ff3b4a", size: 11.5, right: 21.75, bottom: 22.25 },
+        { label: "Dash", icon: "💨",   key: "Shift", kind: "face", color: "#ffc20e", size: 11.5, right: 10.75, bottom: 33.25 },
+        { label: "Finish", icon: "🌟", key: "z",     kind: "face", color: "#2d9cff", size: 11.5, right: 0.2,   bottom: 22.25 },
+        { label: "Zap", icon: "⚡", key: "v",     kind: "face", color: "#ff4fd0", size: 8,    right: 12.5,  bottom: 49 },
         // Small grey buttons in the top corners
-        { label: "◀ Item", key: "q", kind: "pill", size: 10, top: 3, left: 2 },
-        { label: "Item ▶", key: "e", kind: "pill", size: 10, top: 3, left: 19 },
-        { label: "Pause",  key: "p", kind: "pill", size: 10, top: 3, right: 19 },
-        { label: "Sound",  key: "m", kind: "pill", size: 10, top: 3, right: 2 },
+        { label: "◀ Item", color: "#14b8a6", key: "q", kind: "pill", size: 10, top: 3, left: 2 },
+        { label: "Item ▶", color: "#14b8a6", key: "e", kind: "pill", size: 10, top: 3, left: 19 },
+        { label: "Pause", color: "#f97316", key: "p", kind: "pill", size: 10, top: 3, right: 19 },
+        { label: "Sound", color: "#a855f7", key: "m", kind: "pill", size: 10, top: 3, right: 2 },
         // Menus
         { label: "START", key: "Enter", kind: "pill", accent: true, size: 10, bottom: 3, left: 9, when: ["title", "select", "over", "win"] },
         { label: "New hero", key: "n", kind: "pill", size: 10, top: 14, left: 9, when: ["over"] }

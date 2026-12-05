@@ -12,6 +12,7 @@
 //   <script> TouchControls.start({ buttons: [ ... ] }); </script>
 // A button looks like:
 //   { label: "Jump", key: " ", kind: "face", color: "#4cd964", right: 10, bottom: 10, size: 13 }   (sizes are in "u" = 1% of the screen height)
+//   icon: "⚡" puts a big picture above the label.
 //   kind: "face" (round coloured), "dpad" (cross arm), "pill" (small grey). deco: "hub" adds a non-touch decoration.
 //   Use "right:" or "top:" instead of "left:" or "bottom:" to anchor to another edge.
 //   Optional: small: true (a smaller, fainter button), when: ["over"] (only show in those game states).
@@ -56,14 +57,21 @@
       .tc-btn { pointer-events: auto; touch-action: none; cursor: pointer;
         box-shadow: 0 calc(0.7 * var(--u)) 0 rgba(0,0,0,0.35), inset 0 calc(0.4 * var(--u)) 0 rgba(255,255,255,0.35); }
       /* round coloured action buttons (A / B / X / Y style) */
-      .tc-btn.face { border-radius: 50%; background: var(--c, #ccc); border: calc(0.4 * var(--u)) solid rgba(0,0,0,0.25);
-        color: #101226; text-shadow: 0 1px 0 rgba(255,255,255,0.4); }
+      .tc-btn.face { flex-direction: column; border-radius: 50%; border: calc(0.5 * var(--u)) solid rgba(0,0,0,0.3); white-space: pre-line;
+        color: #fff; text-shadow: 0 calc(0.2 * var(--u)) 0 rgba(0,0,0,0.55); font-size: calc(var(--s) * var(--u) * 0.18);
+        background:
+          radial-gradient(ellipse at 35% 22%, rgba(255,255,255,0.9) 0 7%, rgba(255,255,255,0) 32%),
+          radial-gradient(circle at 50% 40%, var(--c2, var(--c)) 0%, var(--c) 55%, var(--c3, var(--c)) 100%);
+        box-shadow: 0 calc(0.8 * var(--u)) 0 rgba(0,0,0,0.35), 0 0 calc(2.2 * var(--u)) var(--c),
+                    inset 0 calc(-0.6 * var(--u)) calc(0.8 * var(--u)) rgba(0,0,0,0.3); }
+      .tc-btn.face .ico { display: block; font-size: 1.9em; line-height: 1; }
       /* plus-shaped direction pad */
       .tc-btn.dpad { border-radius: calc(1.6 * var(--u)); background: linear-gradient(180deg, #4a4f6e, #2a2d45);
         border: calc(0.4 * var(--u)) solid #14162a; font-size: calc(var(--s) * var(--u) * 0.5); }
-      .tc-deco.hub { border-radius: 50%; background: #1f2238; box-shadow: inset 0 0 0 calc(0.6 * var(--u)) #14162a; }
+      .tc-deco.hub { border-radius: 50%; background: radial-gradient(circle, #1f2238 0 52%, transparent 54%), conic-gradient(#ff5d5d, #ffd23f, #4cd964, #59b3ff, #ff7ad9, #ff5d5d);
+        box-shadow: 0 0 calc(1.5 * var(--u)) rgba(255,255,255,0.35); }
       /* small grey pill buttons (items, pause, sound, start) */
-      .tc-btn.pill { border-radius: 999px; background: linear-gradient(180deg, #6b7090, #474b6a);
+      .tc-btn.pill { border-radius: 999px; background: linear-gradient(180deg, var(--c2, #6b7090), var(--c, #474b6a)); text-shadow: 0 calc(0.2 * var(--u)) 0 rgba(0,0,0,0.5);
         border: calc(0.3 * var(--u)) solid #1b1e36; width: calc(var(--s) * var(--u) * 1.6); height: calc(var(--s) * var(--u) * 0.7);
         font-size: calc(var(--s) * var(--u) * 0.28); }
       .tc-btn.pill.accent { background: linear-gradient(180deg, #ffd84a, #f0a81c); color: #2a1c00; }
@@ -86,9 +94,16 @@
     for (const b of config.buttons) {
       const el = document.createElement("div");
       el.className = (b.deco ? "tc-deco " + b.deco : "tc-btn " + (b.kind || "face")) + (b.accent ? " accent" : "");
-      el.textContent = b.label || "";
+      if (b.icon) {            // a big picture on top, the name underneath
+        const i = document.createElement("span"); i.className = "ico"; i.textContent = b.icon;
+        el.append(i, b.label || "");
+      } else el.textContent = b.label || "";
       el.style.setProperty("--s", b.size || 12);
-      if (b.color) el.style.setProperty("--c", b.color);
+      if (b.color) {            // a bright centre and a darker edge make the button look round and shiny
+        el.style.setProperty("--c", b.color);
+        el.style.setProperty("--c2", "color-mix(in srgb, " + b.color + ", white 40%)");
+        el.style.setProperty("--c3", "color-mix(in srgb, " + b.color + ", black 35%)");
+      }
       for (const edge of ["left", "right", "top", "bottom"]) {
         if (b[edge] !== undefined) el.style[edge] = "calc(" + b[edge] + " * var(--u))";
       }
