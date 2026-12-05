@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Thunder Hero</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -17,5 +17,33 @@
   </p>
 
   <script src="game.js"></script>
+
+  <!-- Touch controller for iPads: left hand moves, right hand acts. Each button sends a keyboard key. -->
+  <script src="../shared/touch-controls.js"></script>
+  <script>
+    TouchControls.start({
+      tapKey: "Enter",
+      buttons: [
+        // Left hand: run and slam
+        { label: "←", key: "ArrowLeft",  left: 3,  bottom: 6, size: 22 },
+        { label: "→", key: "ArrowRight", left: 27, bottom: 6, size: 22 },
+        { label: "Slam", key: "ArrowDown", left: 15, bottom: 30, size: 16 },
+        // Right hand: jump, attack, dash, finisher, repulsor
+        { label: "Jump",   key: " ",     right: 3,  bottom: 3,  size: 24 },
+        { label: "Attack", key: "x",     right: 29, bottom: 5,  size: 18 },
+        { label: "Dash",   key: "Shift", right: 6,  bottom: 29, size: 18 },
+        { label: "Finish", key: "z",     right: 26, bottom: 26, size: 16 },
+        { label: "Zap",    key: "v",     right: 47, bottom: 8,  size: 13, small: true },
+        // Top middle: items, pause, sound
+        { label: "◀ Item", key: "q", top: 2, left: 36, size: 9, small: true },
+        { label: "Item ▶", key: "e", top: 2, left: 46, size: 9, small: true },
+        { label: "Pause",  key: "p", top: 2, right: 12, size: 9, small: true },
+        { label: "Sound",  key: "m", top: 2, right: 2,  size: 9, small: true },
+        // Menus
+        { label: "START", key: "Enter", bottom: 3, left: 45, size: 9, pill: true, when: ["title", "select", "over", "win"] },
+        { label: "New hero", key: "n", bottom: 18, left: 46, size: 8, pill: true, small: true, when: ["over"] }
+      ]
+    });
+  </script>
 </body>
 </html>

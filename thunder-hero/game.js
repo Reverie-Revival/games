@@ -4160,5 +4160,6 @@ function frame(time) {
   if (state !== "paused" && state !== "title" && state !== "select") update(dt);
   else clock += dt;
   draw();
+  document.body.dataset.state = state;   // lets the touch controls know which screen we're on
 }
 requestAnimationFrame((time) => { lastTime = time; requestAnimationFrame(frame); });
