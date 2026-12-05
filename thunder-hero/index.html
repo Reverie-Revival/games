@@ -23,25 +23,26 @@
   <script>
     TouchControls.start({
       tapKey: "Enter",
+      sidePanel: 32,
       buttons: [
-        // Left hand: run and slam
-        { label: "←", key: "ArrowLeft",  left: 3,  bottom: 6, size: 22 },
-        { label: "→", key: "ArrowRight", left: 27, bottom: 6, size: 22 },
-        { label: "Slam", key: "ArrowDown", left: 15, bottom: 30, size: 16 },
-        // Right hand: jump, attack, dash, finisher, repulsor
-        { label: "Jump",   key: " ",     right: 3,  bottom: 3,  size: 24 },
-        { label: "Attack", key: "x",     right: 29, bottom: 5,  size: 18 },
-        { label: "Dash",   key: "Shift", right: 6,  bottom: 29, size: 18 },
-        { label: "Finish", key: "z",     right: 26, bottom: 26, size: 16 },
-        { label: "Zap",    key: "v",     right: 47, bottom: 8,  size: 13, small: true },
-        // Top middle: items, pause, sound
-        { label: "◀ Item", key: "q", top: 2, left: 36, size: 9, small: true },
-        { label: "Item ▶", key: "e", top: 2, left: 46, size: 9, small: true },
-        { label: "Pause",  key: "p", top: 2, right: 12, size: 9, small: true },
-        { label: "Sound",  key: "m", top: 2, right: 2,  size: 9, small: true },
+        // Left panel: run and slam
+        { label: "←", key: "ArrowLeft",  left: 2,  bottom: 12, size: 14 },
+        { label: "→", key: "ArrowRight", left: 17, bottom: 12, size: 14 },
+        { label: "Slam", key: "ArrowDown", left: 9.5, bottom: 29, size: 13 },
+        // Right panel: jump, attack, dash, finisher, repulsor
+        { label: "Jump",   key: " ",     right: 2,  bottom: 6,  size: 18 },
+        { label: "Attack", key: "x",     right: 20.5, bottom: 10, size: 11.5 },
+        { label: "Dash",   key: "Shift", right: 3,  bottom: 27, size: 14 },
+        { label: "Finish", key: "z",     right: 18, bottom: 24, size: 13 },
+        { label: "Zap",    key: "v",     right: 10, bottom: 44, size: 10, small: true },
+        // Top corners: items (left), pause and sound (right)
+        { label: "◀ Item", key: "q", top: 3, left: 2,  size: 12, small: true },
+        { label: "Item ▶", key: "e", top: 3, left: 17, size: 12, small: true },
+        { label: "Pause",  key: "p", top: 3, right: 17, size: 12, small: true },
+        { label: "Sound",  key: "m", top: 3, right: 2,  size: 12, small: true },
         // Menus
-        { label: "START", key: "Enter", bottom: 3, left: 45, size: 9, pill: true, when: ["title", "select", "over", "win"] },
-        { label: "New hero", key: "n", bottom: 18, left: 46, size: 8, pill: true, small: true, when: ["over"] }
+        { label: "START", key: "Enter", bottom: 2.5, left: 8, size: 7, pill: true, when: ["title", "select", "over", "win"] },
+        { label: "New hero", key: "n", top: 20, left: 9, size: 8, pill: true, small: true, when: ["over"] }
       ]
     });
   </script>

@@ -31,19 +31,25 @@
     if (!wantsTouch) return;
     document.documentElement.classList.add("touch-mode");
 
+    const side = config.sidePanel || 32;   // how wide each button panel is, in u
     const css = document.createElement("style");
     css.textContent = `
       html.touch-mode, html.touch-mode body { overscroll-behavior: none; -webkit-user-select: none; user-select: none;
         -webkit-touch-callout: none; touch-action: none; }
       html.touch-mode .help { display: none; }
-      #tc-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; --u: calc(min(100vw, 100vh) / 100); }
+      /* Handheld look: the picture sits in the middle in a frame, the buttons live in the side panels. */
+      html.touch-mode { --u: calc(min(100vw, 100vh) / 100); --side: calc(${side} * var(--u)); }
+      html.touch-mode body { width: 100vw; height: 100vh; min-height: 0; margin: 0; overflow: hidden; background: #070918; }
+      html.touch-mode canvas { width: min(calc(100vw - 2 * var(--side)), calc((100vh - 6 * var(--u)) * 16 / 9)) !important;
+        height: auto !important; box-shadow: 0 0 0 calc(1 * var(--u)) #2a3168, 0 0 0 calc(1.8 * var(--u)) #0f1330; }
+      #tc-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
       .tc-btn { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center;
         width: calc(var(--s) * var(--u)); height: calc(var(--s) * var(--u)); border-radius: 50%;
-        background: rgba(30, 40, 90, 0.55); border: 0.6vmin solid rgba(190, 210, 255, 0.55);
+        background: rgba(40, 52, 120, 0.9); border: 0.5vmin solid rgba(190, 210, 255, 0.6);
         color: #fff; font: 700 calc(var(--s) * var(--u) * 0.2) system-ui, sans-serif; line-height: 1.05;
         pointer-events: auto; touch-action: none; box-sizing: border-box; }
       .tc-btn.arrow { font-size: calc(var(--s) * var(--u) * 0.5); }
-      .tc-btn.small { background: rgba(30, 40, 90, 0.4); font-size: calc(var(--s) * var(--u) * 0.26); }
+      .tc-btn.small { background: rgba(40, 52, 120, 0.8); font-size: calc(var(--s) * var(--u) * 0.26); }
       .tc-btn.pill { border-radius: 999px; width: calc(var(--s) * var(--u) * 2.2); }
       .tc-btn.down { background: rgba(120, 190, 255, 0.85); color: #0d1026; }
       .tc-btn.hidden { display: none; }
