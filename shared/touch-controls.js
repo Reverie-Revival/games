@@ -12,6 +12,7 @@
 //   <script> TouchControls.start({ buttons: [ ... ] }); </script>
 // A button looks like:
 //   { label: "Jump", key: " ", kind: "face", color: "#4cd964", right: 10, bottom: 10, size: 13 }   (sizes are in "u" = 1% of the screen height)
+//   A position can also be text, e.g. left: "calc(50% - 10 * var(--u))". Set fullScreen: true and opacity: 0.6 in start().
 //   icon: "⚡" puts a big picture above the label.
 //   kind: "face" (round coloured), "dpad" (cross arm), "pill" (small grey). deco: "hub" adds a non-touch decoration.
 //   Use "right:" or "top:" instead of "left:" or "bottom:" to anchor to another edge.
@@ -32,6 +33,7 @@
   function start(config) {
     if (!wantsTouch) return;
     document.documentElement.classList.add("touch-mode");
+    if (config.fullScreen) document.documentElement.classList.add("touch-full");
 
     const side = config.sidePanel || 14;   // how wide each button panel is, in u
     const css = document.createElement("style");
@@ -50,6 +52,8 @@
       html.touch-mode canvas { width: min(calc(100vw - 2 * var(--side) - 4 * var(--u)), calc((var(--vh) - 5 * var(--u)) * 16 / 9)) !important;
         height: auto !important; border-radius: calc(1.2 * var(--u)); background: #000;
         box-shadow: 0 0 0 calc(0.8 * var(--u)) #0a0b18, 0 0 0 calc(1.3 * var(--u)) #7a80f2; }
+      /* Full-screen mode: the picture fills the screen and the see-through buttons float over its edges. */
+      html.touch-full canvas { width: min(100vw, calc(var(--vh) * 16 / 9)) !important; border-radius: 0; box-shadow: none; }
       #tc-layer { position: fixed; left: 0; top: 0; width: 100vw; height: var(--vh); pointer-events: none; z-index: 50; }
       .tc-btn, .tc-deco { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center;
         width: calc(var(--s) * var(--u)); height: calc(var(--s) * var(--u)); box-sizing: border-box;
@@ -75,7 +79,7 @@
         border: calc(0.3 * var(--u)) solid #1b1e36; width: calc(var(--s) * var(--u) * 1.6); height: calc(var(--s) * var(--u) * 0.7);
         font-size: calc(var(--s) * var(--u) * 0.28); }
       .tc-btn.pill.accent { background: linear-gradient(180deg, #ffd84a, #f0a81c); color: #2a1c00; }
-      .tc-btn { opacity: 0.8; }
+      .tc-btn { opacity: ${config.opacity || 0.8}; }
       .tc-btn.hidden { display: none; }
       .tc-btn.down { transform: translateY(calc(0.5 * var(--u))) scale(0.95); filter: brightness(0.8); box-shadow: none; opacity: 1; }
       #tc-rotate { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center;
@@ -106,7 +110,7 @@
         el.style.setProperty("--c3", "color-mix(in srgb, " + b.color + ", black 35%)");
       }
       for (const edge of ["left", "right", "top", "bottom"]) {
-        if (b[edge] !== undefined) el.style[edge] = "calc(" + b[edge] + " * var(--u))";
+        if (b[edge] !== undefined) el.style[edge] = typeof b[edge] === "string" ? b[edge] : "calc(" + b[edge] + " * var(--u))";
       }
       el._b = b;
       layer.appendChild(el);

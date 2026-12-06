@@ -19,32 +19,33 @@
   <script src="game.js"></script>
 
   <!-- Touch controller for iPads: left hand moves, right hand acts. Each button sends a keyboard key. -->
-  <script src="../shared/touch-controls.js?v=6"></script>
+  <script src="../shared/touch-controls.js?v=7"></script>
   <script>
     TouchControls.start({
       tapKey: "Enter",
-      sidePanel: 14,
+      fullScreen: true,     // the game fills the whole screen; buttons float over it, see-through
+      opacity: 0.6,
       buttons: [
         // Left thumb: a plus-shaped direction pad (up also jumps, down is the hammer slam)
-        { deco: "hub", size: 10.5, left: 11.25, bottom: 32.75 },
-        { label: "←", key: "ArrowLeft",  kind: "dpad", size: 10.5, left: 0.75,  bottom: 32.75 },
-        { label: "→", key: "ArrowRight", kind: "dpad", size: 10.5, left: 21.75, bottom: 32.75 },
-        { label: "↑", key: "ArrowUp",    kind: "dpad", size: 10.5, left: 11.25, bottom: 43.25 },
-        { label: "↓", key: "ArrowDown",  kind: "dpad", size: 10.5, left: 11.25, bottom: 22.25 },
+        { deco: "hub", size: 9, left: 10.5, bottom: 22 },
+        { label: "←", key: "ArrowLeft",  kind: "dpad", size: 9, left: 1.5,  bottom: 22 },
+        { label: "→", key: "ArrowRight", kind: "dpad", size: 9, left: 19.5, bottom: 22 },
+        { label: "↑", key: "ArrowUp",    kind: "dpad", size: 9, left: 10.5, bottom: 31 },
+        { label: "↓", key: "ArrowDown",  kind: "dpad", size: 9, left: 10.5, bottom: 13 },
         // Right thumb: coloured action buttons in a diamond
-        { label: "Jump", icon: "⬆️",   key: " ",     kind: "face", color: "#22c55e", size: 13,   right: 10,    bottom: 16.5 },
-        { label: "Attack", icon: "⚔️", key: "x",     kind: "face", color: "#ff3b4a", size: 11.5, right: 21.75, bottom: 28.25 },
-        { label: "Dash", icon: "💨",   key: "Shift", kind: "face", color: "#ffc20e", size: 11.5, right: 10.75, bottom: 39.25 },
-        { label: "Finish", icon: "🌟", key: "z",     kind: "face", color: "#2d9cff", size: 11.5, right: 0.2,   bottom: 28.25 },
-        { label: "Zap", icon: "⚡", key: "v",     kind: "face", color: "#ff4fd0", size: 8,    right: 12.5,  bottom: 55 },
-        // Small grey buttons in the top corners
-        { label: "◀ Item", color: "#14b8a6", key: "q", kind: "pill", size: 10, top: 3, left: 2 },
-        { label: "Item ▶", color: "#14b8a6", key: "e", kind: "pill", size: 10, top: 3, left: 19 },
-        { label: "Pause", color: "#f97316", key: "p", kind: "pill", size: 10, top: 3, right: 19 },
-        { label: "Sound", color: "#a855f7", key: "m", kind: "pill", size: 10, top: 3, right: 2 },
+        { label: "Jump",   icon: "⬆️", key: " ",     kind: "face", color: "#22c55e", size: 11, right: 8.5,  bottom: 3 },
+        { label: "Attack", icon: "⚔️", key: "x",     kind: "face", color: "#ff3b4a", size: 10, right: 18.5, bottom: 13 },
+        { label: "Dash",   icon: "💨", key: "Shift", kind: "face", color: "#ffc20e", size: 10, right: 9,    bottom: 22.5 },
+        { label: "Finish", icon: "🌟", key: "z",     kind: "face", color: "#2d9cff", size: 10, right: 0.2,  bottom: 13 },
+        { label: "Zap",    icon: "⚡", key: "v",     kind: "face", color: "#ff4fd0", size: 7.5, right: 10.25, bottom: 36.5 },
+        // Small buttons along the top middle
+        { label: "◀ Item", color: "#14b8a6", key: "q", kind: "pill", size: 8.5, top: 1.5, left: "calc(50% - 29.5 * var(--u))" },
+        { label: "Item ▶", color: "#14b8a6", key: "e", kind: "pill", size: 8.5, top: 1.5, left: "calc(50% - 14.4 * var(--u))" },
+        { label: "Pause",  color: "#f97316", key: "p", kind: "pill", size: 8.5, top: 1.5, left: "calc(50% - -0.7 * var(--u))" },
+        { label: "Sound",  color: "#a855f7", key: "m", kind: "pill", size: 8.5, top: 1.5, left: "calc(50% - -15.8 * var(--u))" },
         // Menus
-        { label: "START", key: "Enter", kind: "pill", accent: true, size: 10, bottom: 3, left: 9, when: ["title", "select", "over", "win"] },
-        { label: "New hero", key: "n", kind: "pill", size: 10, top: 14, left: 9, when: ["over"] }
+        { label: "START", key: "Enter", kind: "pill", accent: true, size: 9, bottom: 3, left: "calc(50% - 7 * var(--u))", when: ["title", "select", "over", "win"] },
+        { label: "New hero", key: "n", kind: "pill", size: 9, bottom: 13, left: "calc(50% - 7 * var(--u))", when: ["over"] }
       ]
     });
   </script>
