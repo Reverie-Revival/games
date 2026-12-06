@@ -19,24 +19,24 @@
   <script src="game.js"></script>
 
   <!-- Touch controller for iPads: left hand moves, right hand acts. Each button sends a keyboard key. -->
-  <script src="../shared/touch-controls.js?v=5"></script>
+  <script src="../shared/touch-controls.js?v=6"></script>
   <script>
     TouchControls.start({
       tapKey: "Enter",
-      sidePanel: 34,
+      sidePanel: 14,
       buttons: [
         // Left thumb: a plus-shaped direction pad (up also jumps, down is the hammer slam)
-        { deco: "hub", size: 10.5, left: 11.25, bottom: 24.75 },
-        { label: "←", key: "ArrowLeft",  kind: "dpad", size: 10.5, left: 0.75,  bottom: 24.75 },
-        { label: "→", key: "ArrowRight", kind: "dpad", size: 10.5, left: 21.75, bottom: 24.75 },
-        { label: "↑", key: "ArrowUp",    kind: "dpad", size: 10.5, left: 11.25, bottom: 35.25 },
-        { label: "↓", key: "ArrowDown",  kind: "dpad", size: 10.5, left: 11.25, bottom: 14.25 },
+        { deco: "hub", size: 10.5, left: 11.25, bottom: 32.75 },
+        { label: "←", key: "ArrowLeft",  kind: "dpad", size: 10.5, left: 0.75,  bottom: 32.75 },
+        { label: "→", key: "ArrowRight", kind: "dpad", size: 10.5, left: 21.75, bottom: 32.75 },
+        { label: "↑", key: "ArrowUp",    kind: "dpad", size: 10.5, left: 11.25, bottom: 43.25 },
+        { label: "↓", key: "ArrowDown",  kind: "dpad", size: 10.5, left: 11.25, bottom: 22.25 },
         // Right thumb: coloured action buttons in a diamond
-        { label: "Jump", icon: "⬆️",   key: " ",     kind: "face", color: "#22c55e", size: 13,   right: 10,    bottom: 10.5 },
-        { label: "Attack", icon: "⚔️", key: "x",     kind: "face", color: "#ff3b4a", size: 11.5, right: 21.75, bottom: 22.25 },
-        { label: "Dash", icon: "💨",   key: "Shift", kind: "face", color: "#ffc20e", size: 11.5, right: 10.75, bottom: 33.25 },
-        { label: "Finish", icon: "🌟", key: "z",     kind: "face", color: "#2d9cff", size: 11.5, right: 0.2,   bottom: 22.25 },
-        { label: "Zap", icon: "⚡", key: "v",     kind: "face", color: "#ff4fd0", size: 8,    right: 12.5,  bottom: 49 },
+        { label: "Jump", icon: "⬆️",   key: " ",     kind: "face", color: "#22c55e", size: 13,   right: 10,    bottom: 16.5 },
+        { label: "Attack", icon: "⚔️", key: "x",     kind: "face", color: "#ff3b4a", size: 11.5, right: 21.75, bottom: 28.25 },
+        { label: "Dash", icon: "💨",   key: "Shift", kind: "face", color: "#ffc20e", size: 11.5, right: 10.75, bottom: 39.25 },
+        { label: "Finish", icon: "🌟", key: "z",     kind: "face", color: "#2d9cff", size: 11.5, right: 0.2,   bottom: 28.25 },
+        { label: "Zap", icon: "⚡", key: "v",     kind: "face", color: "#ff4fd0", size: 8,    right: 12.5,  bottom: 55 },
         // Small grey buttons in the top corners
         { label: "◀ Item", color: "#14b8a6", key: "q", kind: "pill", size: 10, top: 3, left: 2 },
         { label: "Item ▶", color: "#14b8a6", key: "e", kind: "pill", size: 10, top: 3, left: 19 },
