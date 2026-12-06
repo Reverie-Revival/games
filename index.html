@@ -3,73 +3,204 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Game Shelf</title>
+  <title>Game Shelf Arcade</title>
   <style>
+    :root { --bg: #07041a; --ink: #f4f1ff; }
+    * { box-sizing: border-box; }
+    html { background: var(--bg); }
     body {
-      margin: 0;
-      min-height: 100vh;
-      padding: 48px 16px;
-      box-sizing: border-box;
-      background: #0d1026;
-      color: #eef0ff;
-      font-family: system-ui, sans-serif;
-      text-align: center;
+      margin: 0; min-height: 100vh; color: var(--ink); text-align: center;
+      font-family: ui-rounded, "Arial Rounded MT Bold", "Avenir Next", system-ui, sans-serif;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, #5b2bd1aa, transparent 70%),
+        radial-gradient(ellipse 60% 40% at 90% 30%, #ff2d9a33, transparent 70%),
+        radial-gradient(ellipse 60% 40% at 5% 60%, #00d9ff26, transparent 70%),
+        var(--bg);
+      overflow-x: hidden;
     }
-    h1 { margin: 0 0 32px; }
-    a.game {
-      display: block;
-      max-width: 420px;
-      margin: 0 auto 16px;
-      padding: 20px;
-      border-radius: 14px;
-      background: #1c2147;
-      color: inherit;
-      text-decoration: none;
+    /* twinkling stars */
+    body::before {
+      content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .7;
+      background-image:
+        radial-gradient(1.5px 1.5px at 10% 20%, #fff, transparent), radial-gradient(1px 1px at 30% 70%, #fff, transparent),
+        radial-gradient(1.5px 1.5px at 55% 15%, #ffe9a8, transparent), radial-gradient(1px 1px at 75% 55%, #fff, transparent),
+        radial-gradient(1.5px 1.5px at 90% 85%, #a8e8ff, transparent), radial-gradient(1px 1px at 20% 90%, #fff, transparent),
+        radial-gradient(1px 1px at 65% 90%, #fff, transparent), radial-gradient(1.5px 1.5px at 42% 40%, #fff, transparent);
+      animation: twinkle 5s ease-in-out infinite alternate;
     }
-    a.game:hover, a.game:focus-visible { background: #2a3168; }
-    a.game strong { display: block; font-size: 1.3rem; margin-bottom: 4px; }
+    @keyframes twinkle { from { opacity: .35; } to { opacity: .85; } }
+
+    header { position: relative; padding: 44px 16px 8px; }
+    .kicker { margin: 0 0 6px; letter-spacing: .5em; font-size: .8rem; color: #ffd23f; text-transform: uppercase; }
+    h1 {
+      margin: 0; font-size: clamp(2.6rem, 9vw, 6rem); line-height: .95; letter-spacing: .04em; text-transform: uppercase;
+      color: #fff;
+      text-shadow: 0 0 6px #fff, 0 0 18px #ff2d9a, 0 0 42px #ff2d9a, 0 0 80px #7c3aed;
+      animation: hum 3.2s ease-in-out infinite;
+    }
+    h1 span { color: #7df9ff; text-shadow: 0 0 6px #fff, 0 0 18px #00d9ff, 0 0 42px #00d9ff, 0 0 80px #0891b2; }
+    @keyframes hum { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.18); } 93% { filter: brightness(.8); } 95% { filter: brightness(1.25); } }
+    .press { margin: 18px 0 0; font-size: 1.05rem; letter-spacing: .3em; color: #ffd23f; text-transform: uppercase; animation: blink 1.2s steps(2, jump-none) infinite; }
+    @keyframes blink { 50% { opacity: .15; } }
+
+    main {
+      position: relative; max-width: 1240px; margin: 0 auto; padding: 28px 18px 60px;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 30px 26px;
+    }
+
+    /* ----- one arcade cabinet ----- */
+    a.cab {
+      --accent: #ffd23f;
+      display: flex; flex-direction: column; text-decoration: none; color: inherit; text-align: left;
+      border-radius: 20px 20px 14px 14px; padding: 10px 10px 14px;
+      background: linear-gradient(180deg, #2a1f5c 0%, #150f33 40%, #0e0a24 100%);
+      border: 2px solid color-mix(in srgb, var(--accent) 55%, #1b1440);
+      box-shadow: 0 0 0 4px #0b0720, 0 14px 30px #000a, 0 0 28px color-mix(in srgb, var(--accent) 22%, transparent);
+      transition: transform .18s ease, box-shadow .18s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    a.cab:hover, a.cab:focus-visible {
+      transform: translateY(-8px) scale(1.025); outline: none;
+      box-shadow: 0 0 0 4px #0b0720, 0 22px 40px #000b, 0 0 46px var(--accent);
+    }
+    a.cab:active { transform: translateY(-2px) scale(.99); }
+
+    .marquee {
+      display: flex; align-items: center; justify-content: center; height: 82px; margin-bottom: 10px;
+      border-radius: 12px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 35%, #12082e), #12082e);
+      border: 2px solid var(--accent); box-shadow: inset 0 0 18px color-mix(in srgb, var(--accent) 50%, transparent), 0 0 14px color-mix(in srgb, var(--accent) 50%, transparent);
+      position: relative; overflow: hidden;
+    }
+    .marquee::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, #ffffff30 50%, transparent 60%); transform: translateX(-120%); animation: shine 5s ease-in-out infinite; }
+    a.cab:nth-child(3n+2) .marquee::after { animation-delay: 1.4s; } a.cab:nth-child(3n) .marquee::after { animation-delay: 2.8s; }
+    @keyframes shine { 0%, 55% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
+    .marquee span {
+      font-weight: 900; font-size: 1.55rem; line-height: 1.02; letter-spacing: .06em; text-align: center; text-transform: uppercase; color: #fff;
+      text-shadow: 0 0 5px #fff, 0 0 14px var(--accent), 0 0 30px var(--accent), 0 3px 0 #0006;
+    }
+
+    .screen { position: relative; aspect-ratio: 4 / 3; border-radius: 16px / 20px; overflow: hidden; background: #000;
+      border: 5px solid #05030f; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, #000), inset 0 0 30px #000; }
+    .frames { position: absolute; inset: 0; animation: drift 14s ease-in-out infinite alternate; }
+    .frames img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; }
+    .frames img:first-child:last-child { opacity: 1; }
+    .frames.n2 img { animation: show2 6s infinite; animation-delay: calc(var(--i) * 3s); }
+    .frames.n4 img { animation: show4 10s infinite; animation-delay: calc(var(--i) * 2.5s); }
+    /* each picture fades in, holds, then fades out while the next one fades in */
+    @keyframes show4 { 0% { opacity: 0; } 5% { opacity: 1; } 25% { opacity: 1; } 30% { opacity: 0; } 100% { opacity: 0; } }
+    @keyframes show2 { 0% { opacity: 0; } 8% { opacity: 1; } 50% { opacity: 1; } 58% { opacity: 0; } 100% { opacity: 0; } }
+    @keyframes drift { from { transform: scale(1.0) translate(0, 0); } to { transform: scale(1.09) translate(-1.5%, -1%); } }
+    .local .frames { background: radial-gradient(circle at 70% 30%, #dbeafe 0 6%, transparent 7%), radial-gradient(ellipse at 50% 120%, #475569 0 45%, transparent 46%), linear-gradient(#020617, #0f172a); animation: none; }
+    /* glass: scanlines and a shiny corner, like an old TV */
+    .glass { position: absolute; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(180deg, #0000 0 2px, #00000014 2px 3px), radial-gradient(ellipse at 20% 0%, #ffffff1f, transparent 50%), radial-gradient(ellipse at 50% 50%, transparent 62%, #0000004d 100%); }
+
+    .panel { padding: 12px 6px 0; display: flex; flex-direction: column; gap: 10px; flex: 1; justify-content: space-between; }
+    .tag { margin: 0; font-size: .98rem; line-height: 1.35; color: #d9d3ff; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .play {
+      font-weight: 900; letter-spacing: .12em; font-size: 1.05rem; padding: 9px 20px; border-radius: 999px; color: #1a1030;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent));
+      box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 45%, #000), 0 0 16px color-mix(in srgb, var(--accent) 60%, transparent);
+    }
+    a.cab:hover .play { animation: pulse .7s ease-in-out infinite alternate; }
+    @keyframes pulse { to { transform: scale(1.08); } }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .chips i { font-style: normal; font-size: .72rem; padding: 3px 8px; border-radius: 999px; background: #ffffff14; border: 1px solid #ffffff26; color: #cfc8ff; white-space: nowrap; }
+
+    footer { position: relative; padding: 0 16px 48px; color: #8d85c7; font-size: .9rem; }
+    footer b { color: #ffd23f; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .frames.n2 img:not(:first-child), .frames.n4 img:not(:first-child) { opacity: 0; } .frames.n2 img:first-child, .frames.n4 img:first-child { opacity: 1; }
+    }
   </style>
 </head>
 <body>
-  <h1>Game Shelf</h1>
-  <p style="margin:-16px 0 28px;opacity:.75">Free games, made by a family. Most work best with a keyboard.</p>
+  <header>
+    <p class="kicker">★ Free to play ★ no ads ★</p>
+    <h1>Game <span>Shelf</span></h1>
+    <p class="press">Pick a game &middot; press play</p>
+  </header>
 
-  <!-- To add a new game to the menu, copy this link and change it. -->
-  <a class="game" href="gloop-patrol/index.html">
-    <strong>Gloop Patrol</strong>
-    Stop the wobbly gloops before they reach your ship.
+  <main>
+  <!-- To add a new game: copy one of these cabinets, change the folder name, title, color and tagline,
+       and put its screenshots in thumbs/<folder>/1.jpg, 2.jpg ... (use class n1, n2 or n4 to match how many). -->
+  <a class="cab" href="thunder-hero/index.html" style="--accent:#ffd23f; --n:4">
+    <div class="marquee"><span>THUNDER<br>HERO</span></div>
+    <div class="screen"><div class="frames n4"><img src="thumbs/thunder-hero/1.jpg" alt="" loading="lazy" style="--i:0"><img src="thumbs/thunder-hero/2.jpg" alt="" loading="lazy" style="--i:1"><img src="thumbs/thunder-hero/3.jpg" alt="" loading="lazy" style="--i:2"><img src="thumbs/thunder-hero/4.jpg" alt="" loading="lazy" style="--i:3"></div><div class="glass"></div></div>
+    <div class="panel">
+      <p class="tag">Run, jump and hammer-slam your way to the pole!</p>
+      <div class="row"><span class="play">▶ PLAY</span><span class="chips"><i>⌨️ Keys</i><i>📱 iPad controller</i></span></div>
+    </div>
   </a>
-  <a class="game" href="sizzle-street/index.html">
-    <strong>Sizzle Street</strong>
-    Cook burgers, hot dogs, fries and sodas for hungry customers.
+  <a class="cab" href="gloop-patrol/index.html" style="--accent:#6ee7ff; --n:4">
+    <div class="marquee"><span>GLOOP<br>PATROL</span></div>
+    <div class="screen"><div class="frames n4"><img src="thumbs/gloop-patrol/1.jpg" alt="" loading="lazy" style="--i:0"><img src="thumbs/gloop-patrol/2.jpg" alt="" loading="lazy" style="--i:1"><img src="thumbs/gloop-patrol/3.jpg" alt="" loading="lazy" style="--i:2"><img src="thumbs/gloop-patrol/4.jpg" alt="" loading="lazy" style="--i:3"></div><div class="glass"></div></div>
+    <div class="panel">
+      <p class="tag">Blast the wobbly gloops before they reach your ship!</p>
+      <div class="row"><span class="play">▶ PLAY</span><span class="chips"><i>⌨️ Keys</i><i>📱 iPad controller</i></span></div>
+    </div>
   </a>
-  <a class="game" href="thunder-hero/index.html">
-    <strong>Thunder Hero</strong>
-    Run, jump and hammer-slam boxes for coins on the way to the pole.
+  <a class="cab" href="christmas-search-and-rescue/index.html" style="--accent:#ff5d6c; --n:4">
+    <div class="marquee"><span>SEARCH &amp;<br>RESCUE</span></div>
+    <div class="screen"><div class="frames n4"><img src="thumbs/christmas-search-and-rescue/1.jpg" alt="" loading="lazy" style="--i:0"><img src="thumbs/christmas-search-and-rescue/2.jpg" alt="" loading="lazy" style="--i:1"><img src="thumbs/christmas-search-and-rescue/3.jpg" alt="" loading="lazy" style="--i:2"><img src="thumbs/christmas-search-and-rescue/4.jpg" alt="" loading="lazy" style="--i:3"></div><div class="glass"></div></div>
+    <div class="panel">
+      <p class="tag">Christmas! Hover over candy canes to find Santa's lost presents.</p>
+      <div class="row"><span class="play">▶ PLAY</span><span class="chips"><i>⌨️ Keys</i><i>📱 iPad controller</i></span></div>
+    </div>
   </a>
-  <a class="game" href="moonshot-garage/index.html">
-    <strong>Moonshot Garage</strong>
-    Build a rocket from parts. Will it reach the moon?
+  <a class="cab" href="lily-pad-leap/index.html" style="--accent:#7cff6b; --n:2">
+    <div class="marquee"><span>LILY PAD<br>LEAP</span></div>
+    <div class="screen"><div class="frames n2"><img src="thumbs/lily-pad-leap/1.jpg" alt="" loading="lazy" style="--i:0"><img src="thumbs/lily-pad-leap/2.jpg" alt="" loading="lazy" style="--i:1"></div><div class="glass"></div></div>
+    <div class="panel">
+      <p class="tag">Hop Pip the frog across roads and rivers all the way home.</p>
+      <div class="row"><span class="play">▶ PLAY</span><span class="chips"><i>⌨️ Keys</i><i>👆 Swipe &amp; tap</i></span></div>
+    </div>
   </a>
-  <a class="game" href="christmas-search-and-rescue/index.html">
-    <strong>Christmas Search and Rescue</strong>
-    Jump across candy canes to find Santa's lost presents.
+  <a class="cab" href="sizzle-street/index.html" style="--accent:#ff8a3d; --n:4">
+    <div class="marquee"><span>SIZZLE<br>STREET</span></div>
+    <div class="screen"><div class="frames n4"><img src="thumbs/sizzle-street/1.jpg" alt="" loading="lazy" style="--i:0"><img src="thumbs/sizzle-street/2.jpg" alt="" loading="lazy" style="--i:1"><img src="thumbs/sizzle-street/3.jpg" alt="" loading="lazy" style="--i:2"><img src="thumbs/sizzle-street/4.jpg" alt="" loading="lazy" style="--i:3"></div><div class="glass"></div></div>
+    <div class="panel">
+      <p class="tag">Flip burgers, serve hot dogs, beat the rush!</p>
+      <div class="row"><span class="play">▶ PLAY</span><span class="chips"><i>👆 Tap &amp; drag</i><i>🖱 Mouse</i></span></div>
+    </div>
   </a>
-  <a class="game" href="lily-pad-leap/index.html">
-    <strong>Lily Pad Leap</strong>
-    Hop Pip the frog across roads and rivers, and catch bugs with your tongue.
+  <a class="cab" href="moonshot-garage/index.html" style="--accent:#a78bfa; --n:2">
+    <div class="marquee"><span>MOONSHOT<br>GARAGE</span></div>
+    <div class="screen"><div class="frames n2"><img src="thumbs/moonshot-garage/1.jpg" alt="" loading="lazy" style="--i:0"><img src="thumbs/moonshot-garage/2.jpg" alt="" loading="lazy" style="--i:1"></div><div class="glass"></div></div>
+    <div class="panel">
+      <p class="tag">Build a rocket from parts. Will it reach the moon?</p>
+      <div class="row"><span class="play">▶ PLAY</span><span class="chips"><i>👆 Tap &amp; drag</i><i>🖱 Mouse</i></span></div>
+    </div>
   </a>
-  <a class="game" href="santas-christmas-deliveries/index.html">
-    <strong>Santa's Christmas Deliveries</strong>
-    Fly the sleigh over sleeping towns and land softly on rooftops.
+  <a class="cab" href="santas-christmas-deliveries/index.html" style="--accent:#5eead4; --n:4">
+    <div class="marquee"><span>SANTA'S<br>DELIVERIES</span></div>
+    <div class="screen"><div class="frames n4"><img src="thumbs/santas-christmas-deliveries/1.jpg" alt="" loading="lazy" style="--i:0"><img src="thumbs/santas-christmas-deliveries/2.jpg" alt="" loading="lazy" style="--i:1"><img src="thumbs/santas-christmas-deliveries/3.jpg" alt="" loading="lazy" style="--i:2"><img src="thumbs/santas-christmas-deliveries/4.jpg" alt="" loading="lazy" style="--i:3"></div><div class="glass"></div></div>
+    <div class="panel">
+      <p class="tag">Fly the sleigh, land on roofs and sneak down the chimney.</p>
+      <div class="row"><span class="play">▶ PLAY</span><span class="chips"><i>⌨️ Keys</i><i>📱 iPad controller</i></span></div>
+    </div>
   </a>
-  <a class="game" href="big-swing-baseball/index.html">
-    <strong>Big Swing Baseball</strong>
-    Pick your team, bat and pitch against the computer. Time your swing and crush it.
+  <a class="cab" href="big-swing-baseball/index.html" style="--accent:#4ade80; --n:4">
+    <div class="marquee"><span>BIG SWING<br>BASEBALL</span></div>
+    <div class="screen"><div class="frames n4"><img src="thumbs/big-swing-baseball/1.jpg" alt="" loading="lazy" style="--i:0"><img src="thumbs/big-swing-baseball/2.jpg" alt="" loading="lazy" style="--i:1"><img src="thumbs/big-swing-baseball/3.jpg" alt="" loading="lazy" style="--i:2"><img src="thumbs/big-swing-baseball/4.jpg" alt="" loading="lazy" style="--i:3"></div><div class="glass"></div></div>
+    <div class="panel">
+      <p class="tag">Pick your team, time your swing, hit it out of the park!</p>
+      <div class="row"><span class="play">▶ PLAY</span><span class="chips"><i>👆 Tap &amp; swipe</i><i>🖱 Mouse</i></span></div>
+    </div>
   </a>
-  <a class="game" href="solar-conquest/index.html">
-    <strong>Solar Conquest</strong>
-    Conquer planets, moons and asteroids in a strategy war for the solar system. 2 to 6 players share the screen.
+  <a class="cab" href="solar-conquest/index.html" style="--accent:#fb7185; --n:1">
+    <div class="marquee"><span>SOLAR<br>CONQUEST</span></div>
+    <div class="screen"><div class="frames n1"><img src="thumbs/solar-conquest/1.jpg" alt="" loading="lazy" style="--i:0"></div><div class="glass"></div></div>
+    <div class="panel">
+      <p class="tag">Conquer planets and moons in a war across the solar system.</p>
+      <div class="row"><span class="play">▶ PLAY</span><span class="chips"><i>🖱 Best with a mouse</i><i>👆 Tap</i></span></div>
+    </div>
   </a>
+  </main>
+
+  <footer>Made by a family, for fun. Your scores and progress are saved in <b>your own browser</b>.</footer>
 </body>
 </html>
