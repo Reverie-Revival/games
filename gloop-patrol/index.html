@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Gloop Patrol</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -16,5 +16,27 @@
   </p>
 
   <script src="game.js"></script>
+
+  <!-- Touch controller for iPads: left hand moves, right hand acts. Each button sends a keyboard key. -->
+  <script src="../shared/touch-controls.js?v=1"></script>
+  <script>
+    TouchControls.start({
+      fullScreen: true, opacity: 0.6, aspect: 4 / 3,
+      tapKey: "Enter", tapStates: ["title", "gameOver"],
+      buttons: [
+        // Left thumb: slide the ship
+        { label: "←", key: "ArrowLeft",  kind: "dpad", size: 13, left: 1.5,  bottom: 6 },
+        { label: "→", key: "ArrowRight", kind: "dpad", size: 13, left: 16.5, bottom: 6 },
+        // Right thumb: fire (hold it) and Star Bomb
+        { label: "FIRE", icon: "💥", key: " ", kind: "face", color: "#ff3b4a", size: 15, right: 3, bottom: 4 },
+        { label: "Bomb", icon: "⭐", key: "b", kind: "face", color: "#ffc20e", size: 10.5, right: 19.5, bottom: 12 },
+        // Small buttons along the top middle
+        { label: "Pause",  color: "#f97316", key: "p", kind: "pill", size: 8.5, top: 1.5, left: "calc(50% - 14.4 * var(--u))" },
+        { label: "Sound",  color: "#a855f7", key: "m", kind: "pill", size: 8.5, top: 1.5, left: "calc(50% - -0.7 * var(--u))" },
+        // Menus (also used to pick an upgrade with the arrows)
+        { label: "START", key: "Enter", kind: "pill", accent: true, size: 9, bottom: 3, left: "calc(50% - 7 * var(--u))", when: ["title", "choosing", "paused", "gameOver"] }
+      ]
+    });
+  </script>
 </body>
 </html>

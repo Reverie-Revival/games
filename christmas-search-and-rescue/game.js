@@ -1571,6 +1571,7 @@ function frame(now) {
   else if (game.state === "win") drawEnding();
 
   music.update();
+  document.body.dataset.state = game.state;   // lets the touch controls know which screen we're on
   requestAnimationFrame(frame);
 }
 

@@ -12,7 +12,7 @@
 //   <script> TouchControls.start({ buttons: [ ... ] }); </script>
 // A button looks like:
 //   { label: "Jump", key: " ", kind: "face", color: "#4cd964", right: 10, bottom: 10, size: 13 }   (sizes are in "u" = 1% of the screen height)
-//   A position can also be text, e.g. left: "calc(50% - 10 * var(--u))". Set fullScreen: true and opacity: 0.6 in start().
+//   A position can also be text, e.g. left: "calc(50% - 10 * var(--u))". Set fullScreen: true, opacity: 0.6 and aspect (canvas width/height, e.g. 4/3) in start(). tapKey + tapStates: tapping the picture presses that key in those game states.
 //   icon: "⚡" puts a big picture above the label.
 //   kind: "face" (round coloured), "dpad" (cross arm), "pill" (small grey). deco: "hub" adds a non-touch decoration.
 //   Use "right:" or "top:" instead of "left:" or "bottom:" to anchor to another edge.
@@ -34,6 +34,7 @@
     if (!wantsTouch) return;
     document.documentElement.classList.add("touch-mode");
     if (config.fullScreen) document.documentElement.classList.add("touch-full");
+    document.documentElement.style.setProperty("--aspect", String(config.aspect || 16 / 9));
 
     const side = config.sidePanel || 14;   // how wide each button panel is, in u
     const css = document.createElement("style");
@@ -53,7 +54,7 @@
         height: auto !important; border-radius: calc(1.2 * var(--u)); background: #000;
         box-shadow: 0 0 0 calc(0.8 * var(--u)) #0a0b18, 0 0 0 calc(1.3 * var(--u)) #7a80f2; }
       /* Full-screen mode: the picture fills the screen and the see-through buttons float over its edges. */
-      html.touch-full canvas { width: min(100vw, calc(var(--vh) * 16 / 9)) !important; border-radius: 0; box-shadow: none; }
+      html.touch-full canvas { width: min(100vw, calc(var(--vh) * var(--aspect, 1.778))) !important; border-radius: 0; box-shadow: none; }
       #tc-layer { position: fixed; left: 0; top: 0; width: 100vw; height: var(--vh); pointer-events: none; z-index: 50; }
       .tc-btn, .tc-deco { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center;
         width: calc(var(--s) * var(--u)); height: calc(var(--s) * var(--u)); box-sizing: border-box;
@@ -150,7 +151,8 @@
     // so a tap starts the game from the title screen.
     function onScreenTap(ev) {
       if (ev.target.classList && ev.target.classList.contains("tc-btn")) return;
-      if (config.tapKey && document.body.dataset.state !== "play") {
+      const st = document.body.dataset.state;
+      if (config.tapKey && (config.tapStates ? config.tapStates.includes(st) : st !== "play")) {
         sendKey("keydown", config.tapKey); sendKey("keyup", config.tapKey);
       }
     }

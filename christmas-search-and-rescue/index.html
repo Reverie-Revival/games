@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Christmas Search and Rescue</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -17,5 +17,27 @@
   </p>
 
   <script src="game.js"></script>
+
+  <!-- Touch controller for iPads: left hand moves, right hand acts. Each button sends a keyboard key. -->
+  <script src="../shared/touch-controls.js?v=1"></script>
+  <script>
+    TouchControls.start({
+      fullScreen: true, opacity: 0.6, aspect: 4 / 3,
+      buttons: [
+        // Left thumb: run
+        { label: "←", key: "ArrowLeft",  kind: "dpad", size: 13, left: 1.5,  bottom: 6 },
+        { label: "→", key: "ArrowRight", kind: "dpad", size: 13, left: 16.5, bottom: 6 },
+        // Right thumb: jump (hold to hover), boost, northern light blast
+        { label: "Jump",  icon: "⬆️", key: " ", kind: "face", color: "#22c55e", size: 14, right: 3,    bottom: 4 },
+        { label: "Boost", icon: "🚀", key: "ArrowUp", kind: "face", color: "#2d9cff", size: 10.5, right: 19, bottom: 5 },
+        { label: "Light", icon: "✨", key: "x", kind: "face", color: "#ff4fd0", size: 10.5, right: 8, bottom: 20 },
+        // Small buttons along the top middle
+        { label: "Pause", color: "#f97316", key: "p", kind: "pill", size: 8.5, top: 1.5, left: "calc(50% - 14.4 * var(--u))", when: ["play"] },
+        { label: "Sound", color: "#a855f7", key: "m", kind: "pill", size: 8.5, top: 1.5, left: "calc(50% - -0.7 * var(--u))" },
+        // Menus: Space picks an elf / plays again, Enter goes back to the elf pick screen
+        { label: "Pick elf", key: "Enter", kind: "pill", size: 9, bottom: 3, left: "calc(50% - 7 * var(--u))", when: ["over", "win"] }
+      ]
+    });
+  </script>
 </body>
 </html>

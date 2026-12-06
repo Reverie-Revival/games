@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Santa's Christmas Deliveries</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -18,5 +18,32 @@
   </p>
 
   <script src="game.js"></script>
+
+  <!-- Touch controller for iPads: left hand moves, right hand acts. Each button sends a keyboard key. -->
+  <script src="../shared/touch-controls.js?v=1"></script>
+  <script>
+    TouchControls.start({
+      fullScreen: true, opacity: 0.6, aspect: 4 / 3,
+      tapKey: "Enter", tapStates: ["title"],
+      buttons: [
+        // Left thumb: a plus-shaped direction pad (steer, climb, tap down to sink; also moves around the shop menu)
+        { deco: "hub", size: 9, left: 10.5, bottom: 14 },
+        { label: "←", key: "ArrowLeft",  kind: "dpad", size: 9, left: 1.5,  bottom: 14 },
+        { label: "→", key: "ArrowRight", kind: "dpad", size: 9, left: 19.5, bottom: 14 },
+        { label: "↑", key: "ArrowUp",    kind: "dpad", size: 9, left: 10.5, bottom: 23 },
+        { label: "↓", key: "ArrowDown",  kind: "dpad", size: 9, left: 10.5, bottom: 5 },
+        // Right thumb: Space does the main job (start, hold at the tree); Enter is OK / buy in menus
+        { label: "Go!", icon: "🎁", key: " ", kind: "face", color: "#22c55e", size: 13, right: 3, bottom: 5 },
+        { label: "OK", key: "Enter", kind: "face", color: "#ffc20e", size: 10, right: 18, bottom: 14, when: ["title", "shop", "intro", "result"] },
+        // Carrots for the four reindeer (only while flying over the town)
+        { label: "1", icon: "🥕", key: "1", kind: "face", color: "#f97316", size: 7.5, right: 3,    bottom: 24, when: ["fly"] },
+        { label: "2", icon: "🥕", key: "2", kind: "face", color: "#f97316", size: 7.5, right: 11.5, bottom: 24, when: ["fly"] },
+        { label: "3", icon: "🥕", key: "3", kind: "face", color: "#f97316", size: 7.5, right: 20,   bottom: 24, when: ["fly"] },
+        { label: "4", icon: "🥕", key: "4", kind: "face", color: "#f97316", size: 7.5, right: 28.5, bottom: 24, when: ["fly"] },
+        // Small buttons along the top middle
+        { label: "Pause",  color: "#f97316", key: "p", kind: "pill", size: 8.5, top: 1.5, left: "calc(50% - 7 * var(--u))", when: ["fly", "mini"] }
+      ]
+    });
+  </script>
 </body>
 </html>

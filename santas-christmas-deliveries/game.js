@@ -1416,6 +1416,8 @@ function frame(now) {
   else if (G.state === "intro") drawIntro();
   else if (G.state === "fly") drawFly();
   else if (G.state === "result") drawResult();
+  // lets the touch controls know which screen we're on ("mini" = chimney or living room)
+  document.body.dataset.state = G.state === "fly" && F.mode !== "sky" ? "mini" : G.state;
   requestAnimationFrame(frame);
 }
 load();

@@ -1562,6 +1562,7 @@ function gameLoop(now) {
 
   update(dt);
   draw();
+  document.body.dataset.state = screen;   // lets the touch controls know which screen we're on
   requestAnimationFrame(gameLoop);
 }
 
