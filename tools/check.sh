@@ -34,6 +34,12 @@ for dir in */; do
 done
 echo "   done"
 
+echo "3b. App icons are saved in git (a .gitignore slip once left them out)"
+for f in icons/apple-touch-icon.png icons/icon-192.png icons/icon-512.png icons/favicon-32.png manifest.webmanifest; do
+  git ls-files --error-unmatch "$f" >/dev/null 2>&1 || git diff --cached --name-only | grep -qx "$f" || say_problem "$f is not in git"
+done
+echo "   done"
+
 echo "4. No personal details in files git will publish"
 # Words that would point to the family. Add to this list if needed.
 hits=$(git ls-files -co --exclude-standard | grep -v -E '^tools/check.sh$|\.jpg$|\.png$|^shared/vendor/' \
