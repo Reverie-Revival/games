@@ -1,0 +1,17 @@
+# Session notes for Claude: kept on this computer only (they mention the family)
+HANDOFF.md
+
+# Secrets, if a game ever needs one
+.env
+.env.*
+!.env.example
+
+# Mac and editor clutter
+.DS_Store
+Icon?
+.vscode/
+.claude/settings.local.json
+.claude/worktrees/
+
+# Scratch files
+scratchpad/
