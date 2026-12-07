@@ -8,17 +8,26 @@
 </head>
 <body>
   <!-- The canvas is a blank drawing surface. game.js paints every frame on it. -->
-  <canvas id="game" aria-label="Gloop Patrol game"></canvas>
+  <div class="stage">
+    <canvas id="game" aria-label="Gloop Patrol game"></canvas>
+
+    <!-- The name box for Top Scores. game.js shows it at game over when a solo run makes the list. -->
+    <div id="name-entry" class="name-entry" hidden>
+      <input id="name-input" type="text" maxlength="12" placeholder="Your name" autocomplete="off" aria-label="Your name">
+      <button id="name-save" type="button">Save</button>
+    </div>
+  </div>
 
   <p class="help">
     <kbd>←</kbd> <kbd>→</kbd> move · <kbd>Space</kbd> fire · <kbd>B</kbd> Star Bomb · <kbd>P</kbd> pause · <kbd>M</kbd> sound ·
+    <a href="../records/index.html?game=gloop-patrol">Top Scores</a> ·
     <a href="../index.html">All games</a>
   </p>
 
   <!-- game-kit.js: shared sound and saving. game-link.js: talks to the Play Together room when opened from there. -->
-  <script src="../shared/game-kit.js?v=1"></script>
+  <script src="../shared/game-kit.js?v=2"></script>
   <script src="../shared/game-link.js?v=1"></script>
-  <script src="game.js?v=4"></script>
+  <script src="game.js?v=5"></script>
 
   <!-- Touch controller for iPads: left hand moves, right hand acts. Each button sends a keyboard key. -->
   <script src="../shared/touch-controls.js?v=2"></script>

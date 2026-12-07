@@ -66,7 +66,13 @@ Comments explain *why*, in plain words, for someone learning. Name things in ful
     `GameKit.sound.toggle()` on **M**, remembered across the whole shelf. The kit wakes the sound engine on the first
     key press or tap.
   - Older games still carry their own copies; move them to the kit when you're working on that game anyway.
-- Top-score lists use typed names; offer a hidden grown-up test unlock for level pickers.
+- **Top Scores and stats are shelf-wide.** Save every finished run with `GameKit.scores.add("<game-folder>", { mode, name,
+  score, level, stats, players })`, and ask for a name at game over only when `GameKit.scores.qualifies(...)` says the run
+  makes a list (a text box over the canvas, like Gloop Patrol's). Then add the game to `GAMES` in `records/records.js`
+  (its columns and all-time totals) and link to `../records/index.html?game=<folder>` from the game's help line. Records
+  stay in the browser (no accounts or internet); one board per mode, such as 1P to 4P. Team games take names from the
+  room, so nobody types.
+- Offer a hidden grown-up test unlock for level pickers.
 
 ## 6. Touch screens (iPad and phone)
 

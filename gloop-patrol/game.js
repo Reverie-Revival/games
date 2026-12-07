@@ -232,11 +232,20 @@ let screenTimer = 0;  // a short wait on some screens, so key mashing can't skip
 let score = 0;        // the whole team's score
 let level = 1;
 // A team's best score is kept separately from playing alone.
+const GAME_ID = "gloop-patrol"; // the name this game's records are filed under on the Top Scores page
 const HIGH_SCORE_KEY = together ? "gloop-patrol-team-high-score" : "gloop-patrol-high-score";
 let highScore = loadHighScore();
 let pausedBy = "";
 let choosingTimer = 0;
 let team = TEAM_SCALING[1]; // set at the start of each wave from the number of players
+
+// Stats for the run, shown on the game-over screen and saved to the Top Scores page.
+let runSeconds = 0;      // time actually playing (not paused, not choosing upgrades)
+let bossesBeaten = 0;
+let result = null;       // the finished run, built when the game ends
+let resultMode = "1P";   // which Top Scores list it belongs to: 1P, 2P, 3P or 4P
+let savedEntryId = 0;    // the Top Scores entry just saved (0 if it didn't make a list), to highlight it
+let askingName = false;  // true while the "type your name" box is showing (solo only)
 
 // Each player is one ship. startGame() and resetPlayer() set the rest.
 let players = [makePlayer("solo", "You", SOLO_SHIP_COLOR)];
@@ -281,6 +290,8 @@ function makePlayer(id, name, color) {
     shields: 0, bombs: 0,
     choices: [], selected: 0, picked: false,
     banner: "", bannerTime: 0,    // messages just for this player, like "Rapid Fire II!"
+    // Numbers for the Top Scores page. hitShots = shots that hit something (for accuracy).
+    stats: { shots: 0, hitShots: 0, pops: 0, items: 0, shipsLost: 0, bombsUsed: 0 },
     netX: null, netFire: false,   // what a far-away player's device last told the host
   };
 }
@@ -307,6 +318,11 @@ const GAME_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"];
 const SHARED_KEYS = ["ArrowLeft", "ArrowRight", "Space", "Enter", "KeyB", "KeyP", "KeyQ", "Escape", "Digit1", "Digit2", "Digit3"];
 
 window.addEventListener("keydown", (event) => {
+  // Typing a name for Top Scores: the keys belong to the text box, except Enter, which saves.
+  if (event.target && event.target.tagName === "INPUT") {
+    if (event.code === "Enter") saveName();
+    return;
+  }
   if (GAME_KEYS.includes(event.code)) event.preventDefault(); // stop page scroll
   keysDown.add(event.code);
   if (event.repeat) return;
@@ -334,6 +350,7 @@ window.addEventListener("blur", () => {
 // Keys that do one thing per press, instead of acting for as long as held.
 // "p" is the player who pressed it (on this device or another one).
 function handleKeyPress(code, p) {
+  if (askingName) return; // the name box is open: Space must not restart the game
   if (screen === "choosing") {
     handleChoiceKey(code, p);
     return;
@@ -378,6 +395,12 @@ function startGame() {
   score = 0;
   level = 1;
   capsules = [];
+  runSeconds = 0;
+  bossesBeaten = 0;
+  result = null;
+  savedEntryId = 0;
+  askingName = false;
+  hideNameBox();
   players.forEach((p, index) => resetPlayer(p, index, players.length));
   keysDown.delete("Space"); // the key that started the game shouldn't also fire
   startWave();
@@ -549,6 +572,7 @@ function update(dt) {
   if (screen !== "playing") return;
 
   bannerTime -= dt;
+  runSeconds += dt;
   players.forEach((p) => updatePlayer(p, dt));
   updateSwarm(dt);
   updateBosses(dt);
@@ -620,6 +644,7 @@ function updatePlayer(p, dt) {
 function fireShots(p) {
   const shipMiddle = p.x + p.width / 2;
   for (const shot of SHOT_PATTERNS[p.double.tier]) {
+    p.stats.shots += 1;
     playerShots.push({
       x: shipMiddle + shot.offset - 3,
       y: p.y - 14,
@@ -631,6 +656,7 @@ function fireShots(p) {
       hitsLeft: PIERCE_HITS[p.pierce.tier],
       piercing: p.pierce.tier > 0,
       owner: p,
+      counted: false,        // set once this shot has hit something, for accuracy
       alreadyHit: new Set(), // so a piercing shot can't hit one enemy repeatedly
     });
   }
@@ -1050,6 +1076,10 @@ function shotLands(shot, target) {
   if (!touching(shot, target)) return false;
 
   shot.alreadyHit.add(target);
+  if (!shot.counted && shot.owner) {
+    shot.counted = true;
+    shot.owner.stats.hitShots += 1;
+  }
   shot.hitsLeft -= 1;
   if (shot.hitsLeft <= 0) shot.dead = true;
   return true;
@@ -1067,6 +1097,7 @@ function damageGloop(gloop, amount, byPlayer, canDropCapsule) {
   }
 
   gloop.dead = true;
+  if (byPlayer) byPlayer.stats.pops += 1;
   addScore(ROW_POINTS[Math.min(gloop.row, 3)] + GLOOP_TYPES[gloop.type].bonusPoints, byPlayer);
   makeSparks(gloop, gloopColor(gloop), 14);
   playSound(220 + Math.min(gloop.row, 3) * 60, 0.12, "triangle");
@@ -1099,6 +1130,7 @@ function killBoss(boss, byPlayer) {
   }
 
   // The last piece of the boss is gone: a guaranteed reward!
+  bossesBeaten += 1;
   bossHealthLeft = 0;
   dropCapsule(boss);
 }
@@ -1143,6 +1175,7 @@ function hitPlayer(p) {
   }
 
   p.lives -= 1;
+  p.stats.shipsLost += 1;
   p.safeTime = 2;
   makeSparks(p, "#ffffff", 14);
   playSound(120, 0.35, "sawtooth");
@@ -1158,6 +1191,7 @@ function endGame() {
   screenTimer = 1; // a moment's wait, so a held fire key can't restart instantly
   saveHighScore();
   playSound(90, 0.6, "sawtooth");
+  if (net.role !== "client") finishRun();
 }
 
 // We mark things "dead" during the loops above, then clear them out here all
@@ -1192,6 +1226,7 @@ function dropCapsule(source) {
 }
 
 function catchPowerUp(p, type) {
+  p.stats.items += 1;
   if (type === "rapid") strengthen(p, p.rapid, "Rapid Fire");
   if (type === "double") {
     strengthen(p, p.double, "");
@@ -1224,6 +1259,7 @@ function strengthen(p, effect, name) {
 function useStarBomb(p) {
   if (p.bombs <= 0) return;
   p.bombs -= 1;
+  p.stats.bombsUsed += 1;
   flashTime = 0.25;
   enemyShots = [];
   for (const gloop of gloops) damageGloop(gloop, 3, p, false);
@@ -1771,18 +1807,7 @@ function drawScreenMessage() {
     const beatBoss = waveForLevel(level).boss;
     showMessage(beatBoss ? "Boss defeated!" : "Wave cleared!", "Get ready to choose an upgrade");
   }
-  if (screen === "gameOver") {
-    if (!together) {
-      showMessage("Game over", "Score " + score + "  ·  Press Space to play again");
-      return;
-    }
-    showMessage("Game over", "Team score " + score + "  ·  Space to play again");
-    drawTeamScores();
-    ctx.fillStyle = "#aab0d8";
-    ctx.font = "18px system-ui, sans-serif";
-    ctx.fillText(net.role === "host" ? "Q: back to the room" : "The host can take everyone back to the room",
-      WIDTH / 2, HEIGHT - 60);
-  }
+  if (screen === "gameOver") drawGameOver();
 }
 
 // On the title screen with a team: who's here.
@@ -1798,14 +1823,144 @@ function drawTitleTeam() {
   });
 }
 
-// On the game-over screen with a team: everyone's points, best first.
-function drawTeamScores() {
-  const ranked = [...players].sort((a, b) => b.score - a.score);
-  ctx.font = "bold 20px system-ui, sans-serif";
+// ---------------------------------------------------------------------------
+// 12b. THE GAME-OVER SCREEN: this run's numbers on the left, the Top Scores for the
+//      same number of players on the right. The numbers come from "result" (section 15).
+// ---------------------------------------------------------------------------
+function formatTime(seconds) {
+  const whole = Math.max(0, Math.round(seconds));
+  return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
+}
+
+function accuracyPercent(stats) {
+  return stats.shots > 0 ? Math.min(100, Math.round((100 * stats.hitShots) / stats.shots)) : 0;
+}
+
+function drawGameOver() {
+  // A dark panel over the playfield, so the numbers are easy to read.
+  ctx.fillStyle = "rgba(7, 9, 32, 0.92)";
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.textAlign = "center";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 52px system-ui, sans-serif";
+  ctx.fillText("Game over", WIDTH / 2, 78);
+  ctx.fillStyle = "#c7cdf5";
+  ctx.font = "24px system-ui, sans-serif";
+  ctx.fillText((together ? "Team score " : "Score ") + score + (together ? "  ·  " + players.length + " players" : ""), WIDTH / 2, 114);
+
+  if (result) {
+    drawRunStats(70, 150);
+    drawTopScores(430, 150);
+    if (together) drawTeamTable(418);
+  }
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#aab0d8";
+  ctx.font = "18px system-ui, sans-serif";
+  if (askingName) {
+    ctx.fillText("Type your name, then press Enter", WIDTH / 2, HEIGHT - 28);
+    return;
+  }
+  ctx.fillText(together ? "Space: play again" : "Press Space to play again", WIDTH / 2, HEIGHT - 50);
+  if (together) {
+    ctx.fillText(net.role === "host" ? "Q: back to the room" : "The host can take everyone back to the room", WIDTH / 2, HEIGHT - 24);
+  }
+}
+
+// The left column: this run's numbers (the whole team's, added up).
+function drawRunStats(x, y) {
+  const s = result.stats;
+  const rows = [
+    ["Level reached", result.level],
+    ["Time", formatTime(s.seconds)],
+    ["Gloops popped", s.pops],
+    ["Accuracy", accuracyPercent(s) + "%"],
+    ["Bosses beaten", s.bosses],
+    ["Items caught", s.items],
+    ["Ships lost", s.shipsLost],
+    ["Star Bombs used", s.bombsUsed],
+  ];
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#8fd3ff";
+  ctx.font = "bold 20px system-ui, sans-serif";
+  ctx.fillText("This run", x, y);
+  rows.forEach(([label, value], index) => {
+    const rowY = y + 32 + index * 28;
+    ctx.font = "18px system-ui, sans-serif";
+    ctx.fillStyle = "#aab0d8";
+    ctx.textAlign = "left";
+    ctx.fillText(label, x, rowY);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "right";
+    ctx.fillText(String(value), x + 260, rowY);
+  });
+}
+
+// What to call a Top Scores entry: a team shows everyone's names.
+function entryLabel(entry) {
+  const names = entry.players && entry.players.length > 1 ? entry.players.map((p) => p.name).join(", ") : entry.name;
+  return names.length > 16 ? names.slice(0, 15) + "…" : names || "Player";
+}
+
+// The right column: the best 5 scores for this many players.
+function drawTopScores(x, y) {
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#ffd84d";
+  ctx.font = "bold 20px system-ui, sans-serif";
+  ctx.fillText("Top Scores · " + resultMode, x, y);
+  if (askingName) {
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 26px system-ui, sans-serif";
+    ctx.fillText("A new Top Score!", x, y + 50);
+    ctx.fillStyle = "#c7cdf5";
+    ctx.font = "18px system-ui, sans-serif";
+    ctx.fillText("Add your name to the list.", x, y + 80);
+    return;
+  }
+  const list = GameKit.scores.top(GAME_ID, resultMode).slice(0, 5);
+  if (list.length === 0) {
+    ctx.fillStyle = "#aab0d8";
+    ctx.font = "18px system-ui, sans-serif";
+    ctx.fillText("No scores yet", x, y + 36);
+  }
+  list.forEach((entry, index) => {
+    const rowY = y + 32 + index * 30;
+    ctx.fillStyle = entry.id === savedEntryId ? "#ffd84d" : "#eef0ff";
+    ctx.font = "18px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText((index + 1) + ".  " + entryLabel(entry), x, rowY);
+    ctx.textAlign = "right";
+    ctx.fillText(String(entry.score), x + 290, rowY);
+  });
+  if (savedEntryId === 0 && result && !together) {
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#aab0d8";
+    ctx.font = "16px system-ui, sans-serif";
+    ctx.fillText("Not quite on the list this time.", x, y + 32 + Math.max(list.length, 1) * 30 + 10);
+  }
+}
+
+// With a team: each player's own points, pops and accuracy, best first.
+function drawTeamTable(y) {
+  const ranked = [...result.players].sort((a, b) => b.score - a.score);
+  ctx.font = "bold 16px system-ui, sans-serif";
+  ctx.fillStyle = "#8fd3ff";
+  ctx.textAlign = "left";
+  ctx.fillText("Player", 130, y);
+  ctx.textAlign = "right";
+  ctx.fillText("Score", 400, y);
+  ctx.fillText("Popped", 510, y);
+  ctx.fillText("Accuracy", 620, y);
   ranked.forEach((p, index) => {
-    ctx.fillStyle = p.color;
-    ctx.fillText(p.name + "  " + p.score, WIDTH / 2, HEIGHT / 2 + 80 + index * 28);
+    const info = players.find((other) => other.name === p.name);
+    ctx.fillStyle = info ? info.color : "#eef0ff";
+    ctx.font = "bold 18px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(p.name, 130, y + 28 + index * 26);
+    ctx.textAlign = "right";
+    ctx.fillText(String(p.score), 400, y + 28 + index * 26);
+    ctx.fillText(String(p.stats.pops), 510, y + 28 + index * 26);
+    ctx.fillText(accuracyPercent(p.stats) + "%", 620, y + 28 + index * 26);
   });
 }
 
@@ -1896,6 +2051,82 @@ function saveHighScore() {
 }
 
 // ---------------------------------------------------------------------------
+// 12c. TOP SCORES: when a run ends, bundle up its numbers and hand them to GameKit, which keeps
+//      them in this browser for the shelf's Top Scores page (records/index.html).
+// ---------------------------------------------------------------------------
+const nameBox = document.getElementById("name-entry");
+const nameInput = document.getElementById("name-input");
+const nameSave = document.getElementById("name-save");
+if (nameSave && nameSave.addEventListener) nameSave.addEventListener("click", saveName);
+
+// The run's numbers. "stats" adds up the whole team; "players" keeps each person's own.
+function buildResult() {
+  const total = { seconds: runSeconds, bosses: bossesBeaten, pops: 0, shots: 0, hitShots: 0, items: 0, shipsLost: 0, bombsUsed: 0 };
+  for (const p of players) {
+    for (const key of ["pops", "shots", "hitShots", "items", "shipsLost", "bombsUsed"]) total[key] += p.stats[key];
+  }
+  return {
+    mode: clamp(players.length, 1, 4) + "P",
+    score: score,
+    level: level,
+    stats: total,
+    players: players.map((p) => ({ name: p.name, score: p.score, stats: Object.assign({}, p.stats) })),
+  };
+}
+
+// Called on the device that runs the game (solo, or the host) when the game ends.
+function finishRun() {
+  result = GameKit.scores.clean(buildResult());
+  resultMode = result.mode;
+  savedEntryId = 0;
+  if (together) {
+    // A team's names are already known from the room, so nobody has to type. Every device keeps the record.
+    result.name = players.map((p) => p.name).join(", ");
+    savedEntryId = GameKit.scores.add(GAME_ID, result);
+    GameLink.send({ t: "result", r: result }, "all");
+  } else if (GameKit.scores.qualifies(GAME_ID, resultMode, result.score, result.level)) {
+    askingName = true;
+    showNameBox();
+  } else {
+    GameKit.scores.add(GAME_ID, result); // not on a list, but it still counts in the totals
+  }
+}
+
+// A client device: the host sent the finished run. It is checked and cleaned before it's kept.
+function receiveResult(raw) {
+  if (net.role !== "client" || result) return; // (the snapshot that says "game over" arrives just after this)
+  result = GameKit.scores.clean(raw);
+  resultMode = result.mode;
+  result.name = result.players.map((p) => p.name).join(", ");
+  savedEntryId = GameKit.scores.add(GAME_ID, result);
+}
+
+function showNameBox() {
+  if (!nameBox) return;
+  nameBox.hidden = false;
+  nameInput.value = GameKit.scores.lastName();
+  nameInput.focus();
+  nameInput.select();
+}
+
+function hideNameBox() {
+  if (!nameBox) return;
+  nameBox.hidden = true;
+  if (nameInput.blur) nameInput.blur();
+}
+
+function saveName() {
+  if (!askingName || !result) return;
+  const name = GameKit.scores.cleanName(nameInput ? nameInput.value : "") || "Player";
+  GameKit.scores.rememberName(name);
+  result.name = name;
+  savedEntryId = GameKit.scores.add(GAME_ID, result);
+  askingName = false;
+  hideNameBox();
+  screenTimer = Math.max(screenTimer, 0.4); // a moment before Space can restart
+}
+
+// ---------------------------------------------------------------------------
 // 13. PLAY TOGETHER: keeping several devices in step.
 //
 //    The HOST runs everything above, exactly like a one-player game, just with
@@ -1978,6 +2209,7 @@ function applySnapshot(s) {
   const list = (value) => (Array.isArray(value) ? value : []);
 
   screen = SCREENS.includes(s.s) ? s.s : screen;
+  if (screen !== "gameOver") result = null; // a new game: forget the last run's numbers
   screenTimer = num(s.st);
   level = num(s.lv);
   score = num(s.sc);
@@ -2086,6 +2318,7 @@ function startTogether() {
     onMessage(fromId, data) {
       if (net.role === "host") onMessageFromPlayer(fromId, data);
       else if (data && data.t === "snap") applySnapshot(data);
+      else if (data && data.t === "result") receiveResult(data.r);
     },
   });
 }
@@ -2114,7 +2347,7 @@ function gameLoop(now) {
     }
   }
   draw();
-  document.body.dataset.state = screen;   // lets the touch controls know which screen we're on
+  document.body.dataset.state = askingName ? "naming" : screen;   // lets the touch controls know which screen we're on
   requestAnimationFrame(gameLoop);
 }
 

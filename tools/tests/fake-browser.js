@@ -23,7 +23,11 @@ var __ctx = new Proxy({}, {
   set: function (o, k, v) { o[k] = v; return true; },
 });
 var document = {
-  getElementById: function () { return { getContext: function () { return __ctx; } }; },
+  // Every element is the same pretend box: it can be drawn on, focused, clicked and typed in.
+  getElementById: function () {
+    return { getContext: function () { return __ctx; }, focus: function () {}, select: function () {}, blur: function () {},
+      addEventListener: function () {}, value: "", hidden: true };
+  },
   body: { dataset: {} },
 };
 if (__ROLE__ !== "solo") {

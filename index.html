@@ -124,6 +124,10 @@
       background: linear-gradient(180deg, #b9fcff, #7df9ff); box-shadow: 0 5px 0 #0a8a9a, 0 0 26px #7df9ffaa;
       transition: transform .18s ease;
     }
+    .big-buttons { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; margin-top: 22px; }
+    .big-buttons a.together { margin: 0; }
+    a.together.scores { background: linear-gradient(180deg, #fff1b0, #ffd23f); box-shadow: 0 5px 0 #a87f00, 0 0 26px #ffd23faa; }
+    a.together.scores small { color: #6b4e00; }
     a.together:hover, a.together:focus-visible { transform: translateY(-3px) scale(1.04); outline: none; }
     a.together small { display: block; font-size: .72rem; letter-spacing: .04em; text-transform: none; font-weight: 700; color: #164e63; }
     footer b { color: #ffd23f; }
@@ -141,7 +145,10 @@
     <p class="kicker">★ Free to play ★ no ads ★</p>
     <h1>Game <span>Shelf</span></h1>
     <p class="press">Pick a game &middot; press play</p>
-    <a class="together" href="play-together/index.html"><span>👾</span><span>Play Together<small>Host or join a room · play on different devices</small></span></a>
+    <div class="big-buttons">
+      <a class="together" href="play-together/index.html"><span>👾</span><span>Play Together<small>Host or join a room · play on different devices</small></span></a>
+      <a class="together scores" href="records/index.html"><span>🏆</span><span>Top Scores<small>Records and stats for each game</small></span></a>
+    </div>
   </header>
 
   <main>

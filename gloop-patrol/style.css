@@ -11,6 +11,13 @@ body {
 }
 
 /* Fill the window as far as possible while keeping the 4:3 game shape. */
+/* The stage shrinks to the canvas, so the name box can sit on top of the picture. */
+.stage {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
 canvas {
   width: min(95vw, calc((100vh - 70px) * 4 / 3));
   aspect-ratio: 4 / 3;
@@ -34,3 +41,27 @@ kbd {
   color: #eef0ff;
   font: inherit;
 }
+
+/* The Top Scores name box, laid over the bottom of the game-over screen. */
+.name-entry {
+  position: absolute;
+  left: 50%;
+  top: 84%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  gap: 8px;
+  line-height: normal;
+}
+
+.name-entry[hidden] { display: none; }
+
+.name-entry input,
+.name-entry button {
+  font: bold 1.3rem system-ui, sans-serif;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 3px solid #8fd3ff;
+}
+
+.name-entry input { width: 12ch; background: #eef6ff; color: #0d1026; }
+.name-entry button { background: #2f7fd1; color: #ffffff; cursor: pointer; }

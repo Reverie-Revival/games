@@ -6,7 +6,7 @@ const GAME = readFile(ROOT + "/gloop-patrol/game.js");
 const FAKE = readFile(ROOT + "/tools/tests/fake-browser.js");
 const KIT = readFile(ROOT + "/shared/game-kit.js");
 const PEEK = "globalThis.T = { get screen() { return screen; }, get level() { return level; }, get score() { return score; }," +
-  " get players() { return players; }, get gloops() { return gloops; }, get bossHealthTotal() { return bossHealthTotal; }, get bosses() { return bosses; } };";
+  " get players() { return players; }, get gloops() { return gloops; }, get bossHealthTotal() { return bossHealthTotal; }, get bosses() { return bosses; }, get askingName() { return askingName; }, get result() { return result; }, get saved() { return savedEntryId; }, get nameInput() { return nameInput; } };";
 let failures = 0;
 function fail(text) { failures++; print("FAIL " + text); }
 function world(role) {
@@ -87,4 +87,55 @@ function press(g, code) { g.__key("keyup", code); g.__key("keydown", code); }
   if (fresh.BEST !== 1234) fail("saved best score not read back (got " + fresh.BEST + ")");
   else print("best score: read back correctly");
 }
+
+// 4. Top Scores: a finished solo game asks for a name, saves the run with its stats, and shows it on the board.
+{
+  const g = world("solo");
+  for (let i = 0; i < 60 * 600 && g.T.screen !== "gameOver"; i++) {
+    g.__frame(1000 / 60);
+    if (i % 30 === 0 && g.T.screen === "title") press(g, "Space");
+    if (g.T.screen === "playing" && i % 4 === 0) g.__key("keydown", "Space"); // fire, never dodge: the game ends soon
+  }
+  if (g.T.screen !== "gameOver") fail("scores: the solo test game never ended");
+  else {
+    g.__frame(1000 / 60);
+    if (!g.T.askingName) fail("scores: a solo game with a score should ask for a name");
+    press(g, "Space"); // Space must not restart the game while the name box is open
+    g.__frame(1000 / 60);
+    if (g.T.screen !== "gameOver") fail("scores: Space restarted the game while asking for a name");
+    g.T.nameInput.value = "Sam<b>";
+    g.saveName();
+    const top = g.GameKit.scores.top("gloop-patrol", "1P");
+    if (top.length !== 1 || top[0].name !== "Samb") fail("scores: expected one 1P entry named Samb, got " + JSON.stringify(top.map((e) => e.name)));
+    else if (!(top[0].stats.pops > 0 && top[0].stats.shots > 0 && top[0].stats.seconds > 0)) fail("scores: stats were not recorded " + JSON.stringify(top[0].stats));
+    else print("top scores: saved " + top[0].name + " score " + top[0].score + ", popped " + top[0].stats.pops + ", " + top[0].stats.seconds + "s");
+    if (g.T.askingName) fail("scores: still asking for a name after saving");
+    g.__frame(1000 / 60); // the game-over screen draws the board without errors
+  }
+}
+
+// 5. Top Scores with a team: nobody types, the host saves the run and sends it, and a client saves it too.
+{
+  const team = [{ id: "p1", name: "One", color: "#69c9ff", host: true }, { id: "p2", name: "Two", color: "#ff7ab8" }];
+  const H = world("host"), C = world("client");
+  H.__handlers.onInit({ role: "host", myId: "p1", players: team });
+  C.__handlers.onInit({ role: "client", myId: "p2", players: team });
+  let sent = false;
+  for (let i = 0; i < 60 * 600 && !(C.T.screen === "gameOver" && C.T.result); i++) {
+    try { H.__frame(1000 / 60); C.__frame(1000 / 60); } catch (e) { fail("team scores: " + e); break; }
+    for (const [data] of H.__out.splice(0)) { if (data !== "BACK") C.__handlers.onMessage("host", JSON.parse(JSON.stringify(data))); }
+    C.__out.splice(0);
+    if (i % 30 === 0 && H.T.screen === "title") { press(H, "Space"); sent = true; }
+    if (H.T.screen === "playing" && i % 4 === 0) H.__key("keydown", "Space");
+  }
+  const mine = H.GameKit.scores.top("gloop-patrol", "2P"), theirs = C.GameKit.scores.top("gloop-patrol", "2P");
+  if (H.T.askingName) fail("team scores: a team should not be asked to type a name");
+  if (mine.length !== 1 || theirs.length !== 1) fail("team scores: expected a 2P entry on both devices, got " + mine.length + " and " + theirs.length);
+  else if (mine[0].players.length !== 2 || theirs[0].players[1].name !== "Two") fail("team scores: player rows missing");
+  else print("top scores (team): host and client both saved a 2P run, score " + mine[0].score);
+  // A forged result from another device is cleaned: bad mode, huge numbers, markup in names.
+  const forged = C.GameKit.scores.clean({ mode: "<script>", name: "<img onerror=x>", score: 1e99, level: -5, stats: { "bad key!": 1, pops: "7" }, players: [] });
+  if (forged.mode !== "Solo" || forged.score > 1e9 || forged.level !== 0 || /[<>]/.test(forged.name) || "bad key!" in forged.stats || forged.stats.pops !== 7) fail("scores: a forged record was not cleaned: " + JSON.stringify(forged));
+}
+
 print(failures ? "gloop-patrol: " + failures + " problem(s)" : "gloop-patrol: OK");

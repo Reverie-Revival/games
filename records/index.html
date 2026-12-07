@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Top Scores · Game Shelf</title>
+  <link rel="icon" type="image/png" href="../icons/favicon-32.png">
+  <meta name="theme-color" content="#07041a">
+  <link rel="stylesheet" href="records.css?v=1">
+</head>
+<body>
+  <header>
+    <p class="kicker">★ Game Shelf ★</p>
+    <h1>Top <span>Scores</span></h1>
+    <p class="note">Records are kept on this device only: a tablet has its own list, separate from the laptop's.</p>
+    <a class="back" href="../index.html">← All games</a>
+  </header>
+
+  <main>
+    <!-- records.js fills these in: a button for each game, then each player count, then the tables. -->
+    <nav id="game-tabs" class="tabs" aria-label="Choose a game"></nav>
+    <nav id="mode-tabs" class="tabs small" aria-label="Choose how many players"></nav>
+    <section id="boards"></section>
+    <section id="career"></section>
+  </main>
+
+  <script src="../shared/game-kit.js?v=2"></script>
+  <script src="records.js?v=1"></script>
+</body>
+</html>
