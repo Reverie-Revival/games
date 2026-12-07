@@ -50,16 +50,19 @@ const SPLITTER_HEALTH = [0, 9, 18, 30]; // for pieces of size 1, 2 and 3
 
 // TEAM SCALING: how much tougher the gloops get with more players. The row number is
 // the number of players. 1 player is the normal game; each extra player adds more.
+// Tuned 2026-12-07 with tools/tests/gloop-balance.js so each player gets hit about as often as when playing
+// alone and a wave lasts about as long. Re-run it after changing anything here.
 //   extraRows: rows of gloops added to the top of each wave
 //   fireRate, diveRate: how much more often gloops shoot and swoop (2 = twice as often)
+//   gloopHealth: how much more health each ordinary gloop has (rounded up)
 //   bossHealth: how much more health each boss has
 //   bossFire: how much more often bosses shoot
 const TEAM_SCALING = [
   null,
-  { extraRows: 0, fireRate: 1.0, diveRate: 1.0, bossHealth: 1.0, bossFire: 1.0 },
-  { extraRows: 1, fireRate: 1.5, diveRate: 1.4, bossHealth: 1.8, bossFire: 1.25 },
-  { extraRows: 1, fireRate: 2.0, diveRate: 1.8, bossHealth: 2.5, bossFire: 1.5 },
-  { extraRows: 2, fireRate: 2.4, diveRate: 2.2, bossHealth: 3.2, bossFire: 1.75 },
+  { extraRows: 0, fireRate: 1.0, diveRate: 1.0, gloopHealth: 1.0, bossHealth: 1.0, bossFire: 1.0 },
+  { extraRows: 1, fireRate: 2.0, diveRate: 2.0, gloopHealth: 1.7, bossHealth: 2.2, bossFire: 1.6 },
+  { extraRows: 1, fireRate: 2.6, diveRate: 2.6, gloopHealth: 2.3, bossHealth: 3.2, bossFire: 2.1 },
+  { extraRows: 2, fireRate: 3.4, diveRate: 3.4, gloopHealth: 3.0, bossHealth: 4.6, bossFire: 2.8 },
 ];
 const CHOOSING_SECONDS = 30;     // with a team, upgrades are picked automatically after this
 const SOLO_SHIP_COLOR = "#dfe6ff";
@@ -458,7 +461,7 @@ function buildFormation(waveRows) {
         row: row,
         column: column,
         type: type,
-        health: GLOOP_TYPES[type].health + timesThroughLevels(),
+        health: Math.ceil((GLOOP_TYPES[type].health + timesThroughLevels()) * team.gloopHealth),
         state: "formation", // "formation", "swooping" or "returning"
         flash: 0,
       });

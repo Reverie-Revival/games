@@ -71,7 +71,7 @@ function press(g, code) { g.__key("keyup", code); g.__key("keydown", code); }
     maxLevel = Math.max(maxLevel, H.T.level);
   }
   if (biggest > 15000) fail("team: a snapshot was " + biggest + " characters (limit 15000)");
-  if (maxLevel < 10) fail("team only reached level " + maxLevel);
+  if (maxLevel < 9) fail("team only reached level " + maxLevel);
   for (const k of ["bigGloop", "splitter", "watcher"]) if (!bosses[k]) fail("team never met " + k);
   if (C.T.level !== H.T.level) fail("client shows level " + C.T.level + ", host is on " + H.T.level);
   print("team of 4: reached level " + maxLevel + ", bosses " + Object.keys(bosses).join(", ") + ", biggest snapshot " + biggest + " characters");
