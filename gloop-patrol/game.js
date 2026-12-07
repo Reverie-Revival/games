@@ -37,10 +37,13 @@ const GLOOP_DROP = 22;           // how far the swarm falls when it hits a wall
 const ROW_COLORS = ["#ff7ab8", "#ffb454", "#7ee081", "#69c9ff"];
 const ROW_POINTS = [40, 30, 20, 10];
 
-const POWER_UP_CHANCE = 0.15;    // 0.15 means 15% of popped gloops drop one
-const POWER_UP_SECONDS = 8;      // how long a tier 1 timed power-up lasts
+const POWER_UP_CHANCE = 0.07;    // 0.07 means 7% of popped gloops drop one (about 1 in 14)
+const POWER_UP_SECONDS = 7;      // seconds added each time you catch a timed power-up
+const POWER_UP_MAX_SECONDS = 18; // the most time one power-up can hold
+const POWER_UP_STEP_SECONDS = 5; // when time runs out, the power-up drops ONE tier and gets this long
+const MAX_CAPSULES_ON_SCREEN = 2; // no more drops while this many are still falling
 const CAPSULE_FALL_SPEED = 130;
-const CAPSULE_SIZE = 28;
+const CAPSULE_SIZE = 34;
 const MAX_SHIELDS = 3;
 const MAX_BOMBS = 3;
 
@@ -106,12 +109,15 @@ const WAVES = [
 
 // Capsules. Timed power-ups have tiers: catching one you already have makes it
 // stronger. "weight" is how common it is compared with the others.
+// "icon" names the picture drawn on the falling item (see drawPowerUpIcon, section 12).
+//   rapid, double and pierce BUILD: catching more raises their tier and adds time, and when time runs
+//   out they step down one tier instead of vanishing. They also all work together.
 const POWER_UPS = {
-  rapid: { letter: "R", color: "#ffd84d", weight: 3 },
-  double: { letter: "D", color: "#ff8f5c", weight: 3 },
-  pierce: { letter: "P", color: "#d18cff", weight: 2 },
-  shield: { letter: "S", color: "#69c9ff", weight: 2 },
-  bomb: { letter: "B", color: "#ffffff", weight: 1 },
+  rapid: { icon: "bolt", color: "#ffd84d", weight: 3 },
+  double: { icon: "bullets", color: "#ff8f5c", weight: 3 },
+  pierce: { icon: "arrow", color: "#d18cff", weight: 2 },
+  shield: { icon: "bubble", color: "#69c9ff", weight: 2 },
+  bomb: { icon: "star", color: "#ffffff", weight: 1 },
 };
 
 const TIER_NUMERALS = ["", "I", "II", "III"];
@@ -168,9 +174,9 @@ const UPGRADES = [
   },
   {
     name: "Lucky Drops",
-    description: "More capsules from gloops",
-    canTake: (p) => p.dropChance < 0.3,
-    apply: (p) => { p.dropChance += 0.05; },
+    description: "More items from gloops",
+    canTake: (p) => p.dropChance < 0.15,
+    apply: (p) => { p.dropChance += 0.02; },
   },
   {
     name: "Capsule Magnet",
@@ -594,8 +600,13 @@ function updatePlayer(p, dt) {
   p.cooldown -= dt;
   p.safeTime -= dt;
   for (const effect of [p.rapid, p.double, p.pierce]) {
+    if (effect.tier === 0) continue;
     effect.time -= dt;
-    if (effect.time <= 0) effect.tier = 0; // ran out, so back to normal
+    if (effect.time <= 0) {
+      // Ran out: step down ONE tier and keep going, so what you built fades gradually.
+      effect.tier -= 1;
+      effect.time = effect.tier > 0 ? POWER_UP_STEP_SECONDS + p.extraPowerUpSeconds : 0;
+    }
   }
 
   if (firing && p.cooldown <= 0) {
@@ -1060,7 +1071,7 @@ function damageGloop(gloop, amount, byPlayer, canDropCapsule) {
   makeSparks(gloop, gloopColor(gloop), 14);
   playSound(220 + Math.min(gloop.row, 3) * 60, 0.12, "triangle");
   const dropChance = byPlayer ? byPlayer.dropChance : POWER_UP_CHANCE;
-  if (canDropCapsule && Math.random() < dropChance) dropCapsule(gloop);
+  if (canDropCapsule && capsules.length < MAX_CAPSULES_ON_SCREEN && Math.random() < dropChance) dropCapsule(gloop);
 }
 
 function damageBoss(boss, amount, byPlayer) {
@@ -1198,13 +1209,15 @@ function catchPowerUp(p, type) {
   playSound(990, 0.2, "triangle", p.id);
 }
 
-// Catching a power-up you already have raises its tier. Later levels also start
-// you on a higher tier: 1 on levels 1-3, 2 on levels 4-6, and 3 from level 7.
+// Catching a power-up you already have BUILDS it: the tier goes up by one and the time left is added
+// to, never reset. Later levels also start you on a higher tier: 1 on levels 1-3, 2 on levels 4-6,
+// and 3 from level 7.
 function strengthen(p, effect, name) {
   const levelTier = 1 + Math.floor((level - 1) / 3);
-  const nextTier = effect.time > 0 ? effect.tier + 1 : 1;
+  const nextTier = effect.tier > 0 ? effect.tier + 1 : 1;
   effect.tier = Math.min(Math.max(nextTier, levelTier), 3);
-  effect.time = POWER_UP_SECONDS + (effect.tier - 1) * 2 + p.extraPowerUpSeconds;
+  effect.time = Math.min(Math.max(effect.time, 0) + POWER_UP_SECONDS + p.extraPowerUpSeconds,
+    POWER_UP_MAX_SECONDS + p.extraPowerUpSeconds);
   if (name) showPlayerBanner(p, name + " " + TIER_NUMERALS[effect.tier] + "!", 1.5);
 }
 
@@ -1459,15 +1472,78 @@ function drawCapsule(capsule) {
   const middleX = capsule.x + capsule.width / 2;
   const middleY = capsule.y + capsule.height / 2;
 
-  ctx.fillStyle = powerUp.color;
-  fillEllipse(middleX, middleY, capsule.width / 2, capsule.height / 2);
-
+  // A dark disc with a glowing ring in the item's colour, so it stands out against the gloops.
+  const pulse = 1 + Math.sin(clock * 6) * 0.06;
+  ctx.fillStyle = powerUp.color + "44"; // "44" makes the colour see-through
+  fillEllipse(middleX, middleY, capsule.width / 2 * 1.25 * pulse, capsule.height / 2 * 1.25 * pulse);
   ctx.fillStyle = "#1b1b35";
-  ctx.font = "bold 18px system-ui, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(powerUp.letter, middleX, middleY + 1);
-  ctx.textBaseline = "alphabetic"; // put this back for all other text
+  fillEllipse(middleX, middleY, capsule.width / 2, capsule.height / 2);
+  ctx.strokeStyle = powerUp.color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(middleX, middleY, capsule.width / 2 - 1, 0, Math.PI * 2);
+  ctx.stroke();
+  drawPowerUpIcon(capsule.type, middleX, middleY, 12);
+}
+
+// The picture for each power-up. "r" is the icon's radius in pixels, so it works at any size.
+function drawPowerUpIcon(type, x, y, r) {
+  const powerUp = POWER_UPS[type];
+  ctx.fillStyle = powerUp.color;
+  ctx.strokeStyle = powerUp.color;
+  ctx.lineWidth = Math.max(1.5, r / 5);
+  ctx.beginPath();
+  if (powerUp.icon === "bolt") {              // lightning bolt = Rapid Fire
+    ctx.moveTo(x + r * 0.2, y - r);
+    ctx.lineTo(x - r * 0.6, y + r * 0.1);
+    ctx.lineTo(x - r * 0.05, y + r * 0.1);
+    ctx.lineTo(x - r * 0.3, y + r);
+    ctx.lineTo(x + r * 0.65, y - r * 0.2);
+    ctx.lineTo(x + r * 0.1, y - r * 0.2);
+    ctx.closePath();
+    ctx.fill();
+  } else if (powerUp.icon === "bullets") {    // two bullets side by side = Double Shot
+    for (const side of [-1, 1]) {
+      const bx = x + side * r * 0.45;
+      ctx.moveTo(bx - r * 0.28, y + r * 0.9);
+      ctx.lineTo(bx - r * 0.28, y - r * 0.3);
+      ctx.lineTo(bx, y - r);
+      ctx.lineTo(bx + r * 0.28, y - r * 0.3);
+      ctx.lineTo(bx + r * 0.28, y + r * 0.9);
+      ctx.closePath();
+    }
+    ctx.fill();
+  } else if (powerUp.icon === "arrow") {      // arrow flying through a ring = Piercing Shot
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x - r * 0.55, y - r * 0.2);
+    ctx.lineTo(x - r * 0.18, y - r * 0.2);
+    ctx.lineTo(x - r * 0.18, y + r);
+    ctx.lineTo(x + r * 0.18, y + r);
+    ctx.lineTo(x + r * 0.18, y - r * 0.2);
+    ctx.lineTo(x + r * 0.55, y - r * 0.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x, y + r * 0.35, r * 0.8, r * 0.28, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (powerUp.icon === "bubble") {     // a bubble = Bubble Shield
+    ctx.arc(x, y, r * 0.85, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = powerUp.color + "55";
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {                                    // a star = Star Bomb
+    for (let i = 0; i < 10; i++) {
+      const radius = i % 2 === 0 ? r : r * 0.45;
+      const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+      ctx.lineTo(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
 }
 
 function drawPlayer(p) {
@@ -1569,26 +1645,32 @@ function drawBossHealthBar() {
   ctx.fillText(bossName, barX - 10, barY + 10);
 }
 
-// A line along the bottom naming each power-up that is on right now (yours).
+// A row along the bottom: a little picture and a name for each power-up that is on right now (yours).
 function drawActivePowerUps() {
   const p = me();
   const active = [];
   if (p.rapid.tier > 0) {
-    active.push("Rapid Fire " + TIER_NUMERALS[p.rapid.tier] + " " + Math.ceil(p.rapid.time) + "s");
+    active.push(["rapid", "Rapid Fire " + TIER_NUMERALS[p.rapid.tier] + " " + Math.ceil(p.rapid.time) + "s"]);
   }
   if (p.double.tier > 0) {
-    active.push(SHOT_NAMES[p.double.tier] + " " + Math.ceil(p.double.time) + "s");
+    active.push(["double", SHOT_NAMES[p.double.tier] + " " + Math.ceil(p.double.time) + "s"]);
   }
   if (p.pierce.tier > 0) {
-    active.push("Piercing " + TIER_NUMERALS[p.pierce.tier] + " " + Math.ceil(p.pierce.time) + "s");
+    active.push(["pierce", "Piercing " + TIER_NUMERALS[p.pierce.tier] + " " + Math.ceil(p.pierce.time) + "s"]);
   }
-  if (p.shields > 0) active.push("Shields " + p.shields);
-  if (p.bombs > 0) active.push("Star Bombs " + p.bombs + " (press B)");
+  if (p.shields > 0) active.push(["shield", "Shields " + p.shields]);
+  if (p.bombs > 0) active.push(["bomb", "Star Bombs " + p.bombs + " (press B)"]);
 
   ctx.fillStyle = "#eef0ff";
   ctx.font = "14px system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(active.join("   ·   "), 20, 595);
+  let x = 20;
+  for (const [type, text] of active) {
+    drawPowerUpIcon(type, x + 8, 590, 8);
+    ctx.fillStyle = "#eef0ff";
+    ctx.fillText(text, x + 22, 595);
+    x += 22 + ctx.measureText(text).width + 22;
+  }
 }
 
 function showBanner(text, seconds) {
