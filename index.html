@@ -109,6 +109,16 @@
     .chips i { font-style: normal; font-size: .72rem; padding: 3px 8px; border-radius: 999px; background: #ffffff14; border: 1px solid #ffffff26; color: #cfc8ff; white-space: nowrap; }
 
     footer { position: relative; padding: 0 16px 48px; color: #8d85c7; font-size: .9rem; }
+
+    /* Play Together: a big glowing button under the title */
+    a.together {
+      display: inline-flex; align-items: center; gap: 14px; margin: 22px auto 0; padding: 14px 26px; border-radius: 999px;
+      text-decoration: none; color: #1a1030; font-weight: 900; letter-spacing: .08em; font-size: 1.25rem; text-transform: uppercase;
+      background: linear-gradient(180deg, #b9fcff, #7df9ff); box-shadow: 0 5px 0 #0a8a9a, 0 0 26px #7df9ffaa;
+      transition: transform .18s ease;
+    }
+    a.together:hover, a.together:focus-visible { transform: translateY(-3px) scale(1.04); outline: none; }
+    a.together small { display: block; font-size: .72rem; letter-spacing: .04em; text-transform: none; font-weight: 700; color: #164e63; }
     footer b { color: #ffd23f; }
 
     @media (prefers-reduced-motion: reduce) {
@@ -122,6 +132,7 @@
     <p class="kicker">★ Free to play ★ no ads ★</p>
     <h1>Game <span>Shelf</span></h1>
     <p class="press">Pick a game &middot; press play</p>
+    <a class="together" href="play-together/index.html"><span>👾</span><span>Play Together<small>Host or join a room · play on different devices</small></span></a>
   </header>
 
   <main>

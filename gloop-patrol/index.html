@@ -15,7 +15,9 @@
     <a href="../index.html">All games</a>
   </p>
 
-  <script src="game.js"></script>
+  <!-- game-link.js lets the game talk to the Play Together room, when it's opened from there. -->
+  <script src="../shared/game-link.js?v=1"></script>
+  <script src="game.js?v=2"></script>
 
   <!-- Touch controller for iPads: left hand moves, right hand acts. Each button sends a keyboard key. -->
   <script src="../shared/touch-controls.js?v=1"></script>
@@ -35,7 +37,10 @@
         { label: "Sound",  color: "#a855f7", key: "m", kind: "pill", size: 8.5, top: 1.5, left: "calc(50% - -0.7 * var(--u))" },
         // Menus (also used to pick an upgrade with the arrows)
         { label: "START", key: "Enter", kind: "pill", accent: true, size: 9, bottom: 3, left: "calc(50% - 7 * var(--u))", when: ["title", "choosing", "paused", "gameOver"] }
-      ]
+      ].concat(GameLink.role() === "host" ? [
+        // Play Together host only: everyone back to the room after a game
+        { label: "Room", color: "#22c55e", key: "q", kind: "pill", size: 8.5, bottom: 3, left: "calc(50% + 4 * var(--u))", when: ["gameOver"] }
+      ] : [])
     });
   </script>
 </body>

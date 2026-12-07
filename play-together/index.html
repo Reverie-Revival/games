@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Play Together · Game Shelf</title>
+  <link rel="stylesheet" href="lobby.css?v=1">
+</head>
+<body>
+  <!-- PLAY TOGETHER: the room where everyone meets before a game.
+       One person hosts and gets a code; everyone else joins with the code.
+       The host lets each person in, then picks a game, and it opens on every device. -->
+  <header>
+    <p class="kicker">★ Game Shelf ★</p>
+    <h1>Play <span>Together</span></h1>
+  </header>
+
+  <main>
+    <!-- 1. Who are you? -->
+    <section id="setup" class="card">
+      <label class="field">Your name
+        <input id="name" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Your name">
+      </label>
+      <p class="field-label">Your colour</p>
+      <div id="colors" class="colors"></div>
+      <div class="buttons">
+        <button id="host-button" class="big">🏠 Host a room</button>
+        <button id="join-button" class="big alt">🚀 Join a room</button>
+      </div>
+      <p class="small">Everyone needs the internet. One person hosts (a computer works best), and everyone else joins with the room code.</p>
+    </section>
+
+    <!-- 2. Type the room code -->
+    <section id="join" class="card" hidden>
+      <label class="field">Room code
+        <input id="code" class="code-input" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE">
+      </label>
+      <div class="buttons">
+        <button id="join-go" class="big">Join</button>
+        <button id="join-back" class="big ghost">Back</button>
+      </div>
+    </section>
+
+    <!-- 3. Waiting -->
+    <section id="waiting" class="card" hidden>
+      <p class="spinner" aria-hidden="true">👾</p>
+      <p id="waiting-text" class="status-big">Connecting...</p>
+      <button id="waiting-cancel" class="big ghost">Cancel</button>
+    </section>
+
+    <!-- 4. The room -->
+    <section id="room" class="card" hidden>
+      <div id="code-box" class="code-box">
+        <p class="small">Room code</p>
+        <p id="room-code" class="room-code"></p>
+        <p class="small">Tell everyone this code.</p>
+      </div>
+      <h2>Players</h2>
+      <ul id="player-list" class="players"></ul>
+      <div id="host-games" hidden>
+        <h2>Pick a game</h2>
+        <div id="game-list" class="games"></div>
+      </div>
+      <p id="client-wait" class="status-big" hidden>Waiting for the host to pick a game...</p>
+      <button id="leave" class="big ghost">Leave the room</button>
+    </section>
+
+    <p id="message" class="message" role="status"></p>
+    <p class="back"><a href="../index.html">← All games</a></p>
+  </main>
+
+  <!-- Join requests (host only). They float on top, even during a game. -->
+  <div id="requests" class="requests"></div>
+
+  <!-- The game being played appears in this frame, on top of everything. -->
+  <div id="game-holder" class="game-holder" hidden></div>
+
+  <script src="../shared/vendor/peerjs/peerjs.min.js"></script>
+  <script src="../shared/multiplayer.js?v=1"></script>
+  <script src="lobby.js?v=1"></script>
+</body>
+</html>
