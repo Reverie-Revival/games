@@ -27,8 +27,10 @@ Gloop Patrol can be played by up to 4 people on different devices with Play Toge
 | `<game>/` | One folder per game: `index.html`, `style.css`, `game.js` (some add a rules page or extra files) |
 | `thumbs/<game>/` | Screenshots for the homepage cabinets |
 | `play-together/` | The multiplayer room (see below) |
-| `shared/` | Code every game can use: the touch controller, multiplayer and the game link |
+| `shared/` | Code every game can use: the touch controller, the game kit (sound and saving), multiplayer and the game link |
 | `docs/` | Standards for making games, decision records and ideas |
+| `tools/` | `check.sh` (run before every push) and scripted game tests |
+| `icons/`, `manifest.webmanifest` | The app icon and settings for "Add to Home Screen" on iPads and phones |
 
 There is no build step and nothing to install: every file is plain HTML, CSS and JavaScript, written to be read and
 learned from. To make a new game, start with [`docs/game-standards.md`](docs/game-standards.md).
@@ -36,6 +38,7 @@ learned from. To make a new game, start with [`docs/game-standards.md`](docs/gam
 ## Publishing
 
 GitHub Pages serves the `main` branch, so pushing to `main` updates the live site within a minute or two.
+Run `tools/check.sh` first.
 Check something changed on the live site before telling anyone it's up.
 
 ## Play Together (multiplayer on different devices)

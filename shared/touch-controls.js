@@ -16,7 +16,8 @@
 //   icon: "⚡" puts a big picture above the label.
 //   kind: "face" (round coloured), "dpad" (cross arm), "pill" (small grey). deco: "hub" adds a non-touch decoration.
 //   Use "right:" or "top:" instead of "left:" or "bottom:" to anchor to another edge.
-//   Optional: small: true (a smaller, fainter button), when: ["over"] (only show in those game states).
+//   Optional: small: true (a smaller, fainter button), when: ["over"] (only show in those game states),
+//   href: "../index.html" (a link instead of a key). A Home button is added automatically in home-screen app mode.
 (function () {
   const wantsTouch =
     /[?&]touch=1/.test(location.search) ||
@@ -96,8 +97,17 @@
     rotate.textContent = "Turn your device sideways to play";
     document.body.append(layer, rotate);
 
+    // Opened from the iPad home-screen icon there's no browser Back button, so add a small Home button
+    // (never inside Play Together, where the room page handles leaving).
+    const homeScreenApp = navigator.standalone === true ||
+      (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+    const buttons = config.buttons.slice();
+    if (homeScreenApp && window.parent === window) {
+      buttons.push({ label: "⌂ Home", href: "../index.html", kind: "pill", size: 6.5, top: 1.5, left: 1.5 });
+    }
+
     const els = [];
-    for (const b of config.buttons) {
+    for (const b of buttons) {
       const el = document.createElement("div");
       el.className = (b.deco ? "tc-deco " + b.deco : "tc-btn " + (b.kind || "face")) + (b.accent ? " accent" : "");
       if (b.icon) {            // a big picture on top, the name underneath
@@ -124,12 +134,13 @@
     function press(el) {
       const n = (heldCount.get(el) || 0) + 1;
       heldCount.set(el, n);
+      if (n === 1 && el._b.href) { location.href = el._b.href; return; } // a link, not a key
       if (n === 1) { sendKey("keydown", el._b.key); el.classList.add("down"); if (navigator.vibrate) navigator.vibrate(8); }
     }
     function release(el) {
       const n = (heldCount.get(el) || 1) - 1;
       heldCount.set(el, n);
-      if (n === 0) { sendKey("keyup", el._b.key); el.classList.remove("down"); }
+      if (n === 0 && !el._b.href) { sendKey("keyup", el._b.key); el.classList.remove("down"); }
     }
     function buttonAt(x, y) {
       const e = document.elementFromPoint(x, y);

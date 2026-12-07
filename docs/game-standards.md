@@ -59,9 +59,13 @@ Comments explain *why*, in plain words, for someone learning. Name things in ful
 
 - Always have: a title screen ("Press Space to start"), pause (**P**), sound on/off (**M**) and a game-over screen.
 - Pause automatically when the window loses focus (single player only).
-- Save with `localStorage`, wrapped in `try`, with keys that start with the game's folder name
-  (`gloop-patrol-high-score`), so games never overwrite each other's saves.
-- Make sounds with the Web Audio API in code (no sound files), started after the first key press or tap.
+- Use `shared/game-kit.js` for both (load it before `game.js`):
+  - **Saving:** `GameKit.save.load(key, fallback)` and `GameKit.save.store(key, value)`. Start every key with the
+    game's folder name (`gloop-patrol-high-score`) so games never overwrite each other's saves.
+  - **Sound:** `GameKit.sound.tone(pitch, seconds, shape)` makes beeps in code (no sound files);
+    `GameKit.sound.toggle()` on **M**, remembered across the whole shelf. The kit wakes the sound engine on the first
+    key press or tap.
+  - Older games still carry their own copies; move them to the kit when you're working on that game anyway.
 - Top-score lists use typed names; offer a hidden grown-up test unlock for level pickers.
 
 ## 6. Touch screens (iPad and phone)
@@ -97,9 +101,11 @@ the table in `README.md`.
 
 This is a light laptop, so checks stay small:
 
-- Syntax check every changed JavaScript file (macOS's built-in `jsc` can do it).
-- For rules-heavy games, a scripted test run in the terminal with fake canvas and keys (no browser) through several
-  levels.
+- **Run `tools/check.sh` before every push.** It syntax-checks every JavaScript file, confirms the PeerJS copy is
+  unchanged, checks every game has its files, cabinet and screenshots, looks for personal details, and plays the
+  scripted game tests. It uses macOS's built-in `jsc`, so nothing needs installing.
+- For rules-heavy games, add a scripted test run in `tools/tests/` (see `gloop-patrol.js` and `fake-browser.js`):
+  fake screen and keys, no browser, through several levels. Make sure a new test fails on the bug it guards against.
 - A few screenshots in hidden Chrome for layout, including `?touch=1` at phone and iPad sizes.
 - Then the real test: a family playtest. Say plainly what wasn't tested by hand.
 

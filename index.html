@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Game Shelf Arcade</title>
+  <!-- Home-screen app: icon, name and full-screen settings for "Add to Home Screen" on iPads and phones -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Game Shelf">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="theme-color" content="#07041a">
   <style>
     :root { --bg: #07041a; --ink: #f4f1ff; }
     * { box-sizing: border-box; }
@@ -119,6 +127,8 @@
     a.together:hover, a.together:focus-visible { transform: translateY(-3px) scale(1.04); outline: none; }
     a.together small { display: block; font-size: .72rem; letter-spacing: .04em; text-transform: none; font-weight: 700; color: #164e63; }
     footer b { color: #ffd23f; }
+    .app-tip { display: inline-block; margin-top: 8px; }
+    @media (display-mode: standalone) { .app-tip { display: none; } }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -211,6 +221,7 @@
   </a>
   </main>
 
-  <footer>Made by a family, for fun. Your scores and progress are saved in <b>your own browser</b>.</footer>
+  <footer>Made by a family, for fun. Your scores and progress are saved in <b>your own browser</b>.<br>
+    <span class="app-tip">📱 On an iPad or phone: tap <b>Share</b>, then <b>Add to Home Screen</b> to get the Game Shelf as an app.</span></footer>
 </body>
 </html>

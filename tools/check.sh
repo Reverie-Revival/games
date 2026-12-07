@@ -1,0 +1,49 @@
+#!/bin/bash
+# CHECK EVERYTHING before pushing (pushing publishes the live site).
+#   tools/check.sh
+# 1. Syntax-checks every JavaScript file (the frozen PeerJS copy is skipped).
+# 2. Confirms the PeerJS copy is unchanged.
+# 3. Makes sure every game has its files, a homepage cabinet and screenshots.
+# 4. Looks for personal details that must never go in this public repo.
+# 5. Plays Gloop Patrol in the terminal, alone and as a team of 4.
+# Uses macOS's built-in JavaScript engine (jsc), so nothing needs installing.
+cd "$(dirname "$0")/.." || exit 1
+JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc
+problems=0
+say_problem() { echo "  PROBLEM: $1"; problems=$((problems + 1)); }
+
+echo "1. Syntax check"
+while IFS= read -r f; do
+  out=$("$JSC" -e "checkSyntax('$f')" 2>&1)
+  [ -n "$out" ] && say_problem "$f: $out"
+done < <(find . -name "*.js" -not -path "./shared/vendor/*" -not -path "./.git/*" -not -path "./tools/tests/*")
+echo "   done"
+
+echo "2. PeerJS copy unchanged"
+expected="7604d8c31bec4f134b0d15c2d80b1d095ea18af005354f439f14291fcd7b4168"
+actual=$(shasum -a 256 shared/vendor/peerjs/peerjs.min.js | cut -d' ' -f1)
+[ "$actual" = "$expected" ] && echo "   ok" || say_problem "shared/vendor/peerjs/peerjs.min.js has changed"
+
+echo "3. Every game has its files, a cabinet and screenshots"
+for dir in */; do
+  game=${dir%/}
+  [ -f "$game/game.js" ] || continue
+  [ -f "$game/index.html" ] || say_problem "$game has no index.html"
+  grep -q "href=\"$game/index.html\"" index.html || say_problem "$game has no cabinet on the homepage"
+  ls "thumbs/$game/1.jpg" >/dev/null 2>&1 || say_problem "$game has no thumbs/$game/1.jpg"
+done
+echo "   done"
+
+echo "4. No personal details in files git will publish"
+# Words that would point to the family. Add to this list if needed.
+hits=$(git ls-files -co --exclude-standard | grep -v -E '^tools/check.sh$|\.jpg$|\.png$|^shared/vendor/' \
+  | xargs grep -l -I -i -E "Jim's|Belden|beja0502|year-old|my son|our son" 2>/dev/null)
+[ -z "$hits" ] && echo "   ok" || say_problem "check these files for personal details: $hits"
+
+echo "5. Gloop Patrol test run"
+result=$("$JSC" tools/tests/gloop-patrol.js -- "$PWD" 2>&1)
+echo "$result" | sed 's/^/   /'
+echo "$result" | grep -q -E "FAIL|Exception" && say_problem "Gloop Patrol test run failed"
+
+echo
+if [ "$problems" -eq 0 ]; then echo "All checks passed."; else echo "$problems problem(s) found."; exit 1; fi

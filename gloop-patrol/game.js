@@ -222,6 +222,8 @@ let screen = net.role === "client" ? "connecting" : "title";
 let screenTimer = 0;  // a short wait on some screens, so key mashing can't skip them
 let score = 0;        // the whole team's score
 let level = 1;
+// A team's best score is kept separately from playing alone.
+const HIGH_SCORE_KEY = together ? "gloop-patrol-team-high-score" : "gloop-patrol-high-score";
 let highScore = loadHighScore();
 let pausedBy = "";
 let choosingTimer = 0;
@@ -298,11 +300,10 @@ const SHARED_KEYS = ["ArrowLeft", "ArrowRight", "Space", "Enter", "KeyB", "KeyP"
 window.addEventListener("keydown", (event) => {
   if (GAME_KEYS.includes(event.code)) event.preventDefault(); // stop page scroll
   keysDown.add(event.code);
-  startSound(); // browsers only allow sound after the player presses something
   if (event.repeat) return;
 
   if (event.code === "KeyM") {
-    soundOn = !soundOn; // sound is just for this device
+    GameKit.sound.toggle(); // remembered on this device, for every game
     return;
   }
   if (net.role === "client") {
@@ -1523,7 +1524,7 @@ function drawHud() {
   ctx.textAlign = "center";
   ctx.fillText("Level " + level + "   ·   Best " + highScore, WIDTH / 2, 32);
   for (let i = 0; i < mine.lives; i++) drawShip(WIDTH - 40 - i * 34, 14, 26, 20, mine.color);
-  if (!soundOn) {
+  if (!GameKit.sound.on) {
     ctx.textAlign = "left";
     ctx.font = "14px system-ui, sans-serif";
     ctx.fillText("Sound off", 20, together ? 72 : 52);
@@ -1785,15 +1786,8 @@ function makeStars() {
   return list;
 }
 
-// Every sound is generated on the spot, so there are no audio files at all.
-let audio = null;
-let soundOn = true;
-
-function startSound() {
-  const AudioEngine = window.AudioContext || window.webkitAudioContext;
-  if (!audio && AudioEngine) audio = new AudioEngine();
-  if (audio && audio.state === "suspended") audio.resume();
-}
+// Sound and saving come from the shared game kit (shared/game-kit.js), so every game on
+// the shelf makes sounds the same way and remembers the same sound on/off setting.
 
 // "onlyFor" (optional): a player id. Shot and power-up sounds play only on that
 // player's own device, so four people firing don't make a racket on every screen.
@@ -1804,39 +1798,16 @@ function playSound(pitch, seconds, waveShape, onlyFor) {
 }
 
 function playSoundHere(pitch, seconds, waveShape) {
-  if (!audio || !soundOn) return;
-  const tone = audio.createOscillator();
-  const volume = audio.createGain();
-  tone.type = waveShape;
-  tone.frequency.value = pitch;
-  volume.gain.setValueAtTime(0.05, audio.currentTime);
-  volume.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + seconds); // fade out
-  tone.connect(volume);
-  volume.connect(audio.destination);
-  tone.start();
-  tone.stop(audio.currentTime + seconds);
+  GameKit.sound.tone(pitch, seconds, waveShape);
 }
 
-// Browsers can refuse saved data (in private windows, say). "try" means the
-// game keeps working anyway; it just won't remember the high score.
-// A team's best score is kept separately from playing alone.
-const HIGH_SCORE_KEY = together ? "gloop-patrol-team-high-score" : "gloop-patrol-high-score";
-
 function loadHighScore() {
-  try {
-    return Number(localStorage.getItem(HIGH_SCORE_KEY)) || 0;
-  } catch {
-    return 0;
-  }
+  return Number(GameKit.save.load(HIGH_SCORE_KEY, 0)) || 0;
 }
 
 function saveHighScore() {
   if (net.role === "client") return; // the host keeps the team's best score
-  try {
-    localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
-  } catch {
-    // Nothing to do. See the note above.
-  }
+  GameKit.save.store(HIGH_SCORE_KEY, highScore);
 }
 
 // ---------------------------------------------------------------------------
