@@ -8,7 +8,7 @@ HANDOFF.md
 
 # Mac and editor clutter
 .DS_Store
-Icon?
+Icon
 .vscode/
 .claude/settings.local.json
 .claude/worktrees/
