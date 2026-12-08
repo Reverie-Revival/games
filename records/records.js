@@ -30,6 +30,7 @@ const GAMES = [
       { head: "Accuracy", from: (e) => accuracy(e.stats), format: "percent" },
       { head: "Bosses", from: (e) => e.stats.bosses, format: "number" },
       { head: "Items", from: (e) => e.stats.items, format: "number" },
+      { head: "Combo", from: (e) => e.stats.bestCombo, format: "times" },
     ],
     boards: [
       { title: "Top Scores", by: "score" },
@@ -69,6 +70,7 @@ const GAMES = [
   },
 ];
 
+FORMATS.times = (value) => (value > 0 ? "×" + value : "–");
 FORMATS.percent = (value) => (value || 0) + "%";
 FORMATS.lilyLevel = (value) => "Stage " + Math.ceil(value / 5) + " · Level " + (((value - 1) % 5) + 1);
 

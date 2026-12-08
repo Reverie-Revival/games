@@ -46,7 +46,7 @@ Mega Beam (22). Specials give utility, not extra damage, so balance holds.
 Later: daily challenge, unlockables from Top Scores stats.
 
 ## Build order
-1. **Phase 1:** juice, combo, rock layouts, theme colours only. Test: check.sh plus a layout-bounds test.
+1. **Phase 1 (built 2026-12-07, awaiting playtest):** juice (shake, hit-freeze, floating scores; V toggles shake), team combo up to x8, 7 rock layouts, 6 colour themes.
 2. **Phase 2:** Blinker, Shielder, Mender, Zigzagger; Spread Pop, Homing Bubbles, Boomerang; Drillbit.
 3. **Phase 3:** remaining enemies and weapons, theme hazards one at a time, Jelly Twins, Conductor.
 4. **Phase 4:** between-level choice, ship classes, Rock Hog, Storm Cloud, Gloop King.

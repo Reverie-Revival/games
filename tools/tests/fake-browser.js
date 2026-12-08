@@ -16,6 +16,7 @@ var localStorage = {
 // A paintbrush that accepts any drawing command and does nothing.
 var __ctx = new Proxy({}, {
   get: function (o, k) {
+    if (k === "createLinearGradient") return function () { return { addColorStop: function () {} }; };
     if (k === "measureText") return function (t) { return { width: String(t).length * 7 }; };
     if (k in o) return o[k];
     return function () {};

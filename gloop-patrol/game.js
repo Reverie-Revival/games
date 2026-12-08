@@ -44,6 +44,10 @@ const POWER_UP_STEP_SECONDS = 5; // when time runs out, the power-up drops ONE t
 const MAX_CAPSULES_ON_SCREEN = 2; // no more drops while this many are still falling
 const CAPSULE_FALL_SPEED = 130;
 const CAPSULE_SIZE = 34;
+const COMBO_SECONDS = 2.0;       // pop another gloop within this long to keep the combo going
+const COMBO_KILLS_PER_STEP = 4;  // kills per player to climb one step of the multiplier (a team climbs together)
+const MAX_COMBO = 8;             // the biggest score multiplier
+const MAX_FLOATERS = 24;         // most "+score" pop-ups on screen at once (keeps the game light)
 const MAX_SHIELDS = 3;
 const MAX_BOMBS = 3;
 
@@ -138,6 +142,37 @@ const SHOT_PATTERNS = [
     { offset: 24, speedX: 130 },
   ],
 ];
+
+// ROCK LAYOUTS: where the protective space rocks start. Each rock is [x, y, width, height, health].
+// The game is 800 wide, and the ships live along y = 540, so rocks sit between y = 400 and 480.
+const ROCK_LAYOUTS = {
+  threeRocks: [[130, 430, 110, 58, 8], [345, 430, 110, 58, 8], [560, 430, 110, 58, 8]],
+  wallOfEight: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [50 + i * 92, 440, 70, 36, 4]),
+  twoFortresses: [[110, 415, 170, 72, 14], [520, 415, 170, 72, 14]],
+  zigzag: [0, 1, 2, 3, 4].map((i) => [60 + i * 155, i % 2 === 0 ? 410 : 455, 90, 44, 6]),
+  gapInTheMiddle: [[90, 435, 100, 50, 7], [230, 435, 100, 50, 7], [470, 435, 100, 50, 7], [610, 435, 100, 50, 7]],
+  pebbles: [
+    [40, 420, 44, 26, 3], [130, 465, 44, 26, 3], [215, 430, 44, 26, 3], [300, 470, 44, 26, 3],
+    [385, 415, 44, 26, 3], [470, 460, 44, 26, 3], [555, 425, 44, 26, 3], [640, 470, 44, 26, 3], [720, 430, 44, 26, 3],
+    [260, 400, 44, 26, 3], [510, 400, 44, 26, 3], [90, 400, 44, 26, 3],
+  ],
+  noRocks: [],
+};
+// Levels go through these in order (level 1 is the familiar three rocks). Every 10th level has no cover at all.
+const LAYOUT_ORDER = ["threeRocks", "wallOfEight", "twoFortresses", "zigzag", "gapInTheMiddle", "pebbles"];
+const NO_ROCKS_EVERY = 10;
+
+// THEMES: how each "sector" (3 levels in a row) looks. Colours only for now.
+//   top, bottom: the background fades from one to the other;  starNear, starFar: the two star colours;  rock: asteroid colour
+const THEMES = [
+  { name: "Sparkle Space", top: "#070920", bottom: "#070920", starNear: "#c8d0ff", starFar: "#6a72a8", rock: "#6f6a8f" },
+  { name: "Candy Nebula", top: "#240838", bottom: "#5a1a55", starNear: "#ffd0ee", starFar: "#b07ac4", rock: "#b0709a" },
+  { name: "Ice Belt", top: "#05182e", bottom: "#134a70", starNear: "#e8f7ff", starFar: "#7fb4d4", rock: "#8fb3c9" },
+  { name: "Lava Moon", top: "#1c0505", bottom: "#5c1a08", starNear: "#ffd8a8", starFar: "#a8604a", rock: "#8a5a48" },
+  { name: "Ghost Ship", top: "#031518", bottom: "#0e3d42", starNear: "#ccfff0", starFar: "#5fa89e", rock: "#648a8a" },
+  { name: "Gloop Garden", top: "#061c0d", bottom: "#14502a", starNear: "#dcffb4", starFar: "#6aa86a", rock: "#76874f" },
+];
+const LEVELS_PER_SECTOR = 3;
 
 // The rewards offered after each level. Each player picks their own. canTake()
 // hides maxed-out upgrades. "p" is the player who is choosing.
@@ -274,6 +309,14 @@ let bossHealthTotal = 0;
 let bannerText = "";     // a short message shown during play
 let bannerTime = 0;
 let flashTime = 0;       // the white flash when a Star Bomb goes off
+let combo = { count: 0, timer: 0 }; // the team's kill chain: count kills, timer counts down to zero
+let bestCombo = 1;       // the biggest multiplier reached this run
+let shakeTime = 0;       // screen shake: how long is left, how strong, and how long it started with
+let shakeAmount = 0;
+let shakeTotal = 0;
+let hitStop = 0;         // a tiny freeze on big hits, so they feel heavy
+let floaters = [];       // the "+score" pop-ups that rise and fade
+let shakeOn = GameKit.save.load("gloop-patrol-shake", true) !== false; // V turns shake off for anyone it bothers
 let clock = 0;           // total seconds passed, used for wobble animations
 
 function makePlayer(id, name, color) {
@@ -327,6 +370,11 @@ window.addEventListener("keydown", (event) => {
   keysDown.add(event.code);
   if (event.repeat) return;
 
+  if (event.code === "KeyV") {
+    shakeOn = !shakeOn; // screen shake on/off, remembered on this device
+    GameKit.save.store("gloop-patrol-shake", shakeOn);
+    return;
+  }
   if (event.code === "KeyM") {
     GameKit.sound.toggle(); // remembered on this device, for every game
     return;
@@ -397,6 +445,10 @@ function startGame() {
   capsules = [];
   runSeconds = 0;
   bossesBeaten = 0;
+  combo = { count: 0, timer: 0 };
+  bestCombo = 1;
+  hitStop = 0;
+  floaters = [];
   result = null;
   savedEntryId = 0;
   askingName = false;
@@ -448,13 +500,28 @@ function startWave() {
   }
 
   const wave = waveForLevel(level);
+  const sectorStart = level > 1 && (level - 1) % LEVELS_PER_SECTOR === 0;
   if (wave.intro) showBanner(wave.intro, 3);
+  else if (sectorStart) showBanner("New sector: " + themeFor(level).name, 3);
   if (wave.boss) spawnBoss(wave.boss);
   else buildFormation(wave.rows);
   swarmStartCount = gloops.length;
 
-  // Three space rocks to hide behind. Both sides' shots chip away at them.
-  rocks = [130, 345, 560].map((x) => ({ x: x, y: 430, width: 110, height: 58, health: 8 }));
+  // Space rocks to hide behind (the layout changes from level to level). Both sides' shots chip away at them.
+  rocks = ROCK_LAYOUTS[rockLayoutFor(level)].map(([x, y, width, height, health]) => ({
+    x: x, y: y, width: width, height: height, health: health,
+    maxHealth: health, fullWidth: width, fullHeight: height, // so a rock wears away by the same share per hit
+  }));
+}
+
+function rockLayoutFor(whichLevel) {
+  if (whichLevel % NO_ROCKS_EVERY === 0) return "noRocks";
+  return LAYOUT_ORDER[(whichLevel - 1) % LAYOUT_ORDER.length];
+}
+
+// Which look this level has: a new theme every few levels, going round again after the last.
+function themeFor(whichLevel) {
+  return THEMES[Math.floor((Math.max(whichLevel, 1) - 1) / LEVELS_PER_SECTOR) % THEMES.length];
 }
 
 // Turn a wave's map of letters into actual gloops. Two loops inside each other
@@ -569,10 +636,18 @@ function update(dt) {
       for (const p of players) if (!p.picked) chooseUpgrade(p, p.selected, true);
     }
   }
+  if (hitStop > 0) {   // a tiny freeze on big hits
+    hitStop -= dt;
+    return;
+  }
   if (screen !== "playing") return;
 
   bannerTime -= dt;
   runSeconds += dt;
+  if (combo.timer > 0) {
+    combo.timer -= dt;
+    if (combo.timer <= 0) combo.count = 0; // too slow: the chain ends
+  }
   players.forEach((p) => updatePlayer(p, dt));
   updateSwarm(dt);
   updateBosses(dt);
@@ -601,6 +676,12 @@ function updateBackground(dt) {
     spark.life -= dt;
   }
   sparks = sparks.filter((spark) => spark.life > 0);
+  shakeTime -= dt;
+  for (const floater of floaters) {
+    floater.y -= 45 * dt;
+    floater.life -= dt;
+  }
+  floaters = floaters.filter((floater) => floater.life > 0);
 }
 
 function updatePlayer(p, dt) {
@@ -1098,7 +1179,10 @@ function damageGloop(gloop, amount, byPlayer, canDropCapsule) {
 
   gloop.dead = true;
   if (byPlayer) byPlayer.stats.pops += 1;
-  addScore(ROW_POINTS[Math.min(gloop.row, 3)] + GLOOP_TYPES[gloop.type].bonusPoints, byPlayer);
+  const points = (ROW_POINTS[Math.min(gloop.row, 3)] + GLOOP_TYPES[gloop.type].bonusPoints) * comboMultiplier();
+  addScore(points, byPlayer);
+  floatText(gloop.x + gloop.width / 2, gloop.y, "+" + points, comboMultiplier() > 1 ? "#ffd84d" : "#ffffff");
+  bumpCombo();
   makeSparks(gloop, gloopColor(gloop), 14);
   playSound(220 + Math.min(gloop.row, 3) * 60, 0.12, "triangle");
   const dropChance = byPlayer ? byPlayer.dropChance : POWER_UP_CHANCE;
@@ -1115,22 +1199,24 @@ function damageBoss(boss, amount, byPlayer) {
 
 function killBoss(boss, byPlayer) {
   boss.dead = true;
-  makeSparks(boss, "#ffffff", 40);
+  makeSparks(boss, "#ffffff", 60);
   playSound(180, 0.4, "sawtooth");
 
   if (boss.kind === "splitter") {
-    addScore(boss.size * 60, byPlayer);
+    addScore(boss.size * 60 * comboMultiplier(), byPlayer);
     if (boss.size > 1) {
       splitBoss(boss);
       return; // the fight isn't over yet
     }
     if (bosses.some((other) => !other.dead)) return; // pieces still remain
   } else {
-    addScore(boss.kind === "watcher" ? 1000 : 500, byPlayer);
+    addScore((boss.kind === "watcher" ? 1000 : 500) * comboMultiplier(), byPlayer);
   }
 
   // The last piece of the boss is gone: a guaranteed reward!
   bossesBeaten += 1;
+  shake(12, 0.5);
+  hitStop = 0.12;
   bossHealthLeft = 0;
   dropCapsule(boss);
 }
@@ -1156,11 +1242,12 @@ function splitBoss(parent) {
 
 function damageRock(rock, amount) {
   rock.health -= amount;
-  // Shrink around the rock's center so it visibly wears away.
-  rock.x += 3 * amount;
-  rock.width -= 6 * amount;
-  rock.y += 1.5 * amount;
-  rock.height -= 3 * amount;
+  // Shrink around the rock's center so it visibly wears away: it loses 44% of its size over its whole health.
+  const share = (0.44 * amount) / rock.maxHealth;
+  rock.x += rock.fullWidth * share / 2;
+  rock.width -= rock.fullWidth * share;
+  rock.y += rock.fullHeight * share / 2;
+  rock.height -= rock.fullHeight * share;
   if (rock.health <= 0) rock.dead = true;
 }
 
@@ -1169,6 +1256,7 @@ function hitPlayer(p) {
   if (p.shields > 0) {
     p.shields -= 1;
     p.safeTime = 1;
+    shake(3, 0.15);
     makeSparks(p, POWER_UPS.shield.color, 14);
     playSound(520, 0.2, "triangle");
     return;
@@ -1177,6 +1265,9 @@ function hitPlayer(p) {
   p.lives -= 1;
   p.stats.shipsLost += 1;
   p.safeTime = 2;
+  breakCombo(); // a hit anywhere on the team ends the chain
+  shake(7, 0.3);
+  hitStop = 0.07;
   makeSparks(p, "#ffffff", 14);
   playSound(120, 0.35, "sawtooth");
   if (isOut(p) && together) showPlayerBanner(p, "Out! You'll be back next wave.", 3);
@@ -1260,6 +1351,7 @@ function useStarBomb(p) {
   if (p.bombs <= 0) return;
   p.bombs -= 1;
   p.stats.bombsUsed += 1;
+  shake(10, 0.4);
   flashTime = 0.25;
   enemyShots = [];
   for (const gloop of gloops) damageGloop(gloop, 3, p, false);
@@ -1310,11 +1402,31 @@ function chooseUpgrade(p, index, timeUp) {
 // 12. DRAW: paint the current state. Later drawings cover earlier ones, like
 //     layers of paint, so the background goes first and the text goes last.
 // ---------------------------------------------------------------------------
+// The background fade is built once per theme and reused, not rebuilt every frame.
+let backgroundCache = { theme: null, fill: "#070920" };
+function backgroundFor(theme) {
+  if (backgroundCache.theme !== theme) {
+    const fade = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+    fade.addColorStop(0, theme.top);
+    fade.addColorStop(1, theme.bottom);
+    backgroundCache = { theme: theme, fill: fade };
+  }
+  return backgroundCache.fill;
+}
+
 function draw() {
-  ctx.fillStyle = "#070920";
+  const theme = themeFor(screen === "title" || screen === "connecting" ? 1 : level);
+  ctx.fillStyle = backgroundFor(theme);
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-  drawStars();
+  // Screen shake: slide everything a little, less and less as the shake dies away.
+  ctx.save();
+  if (shakeTime > 0 && shakeOn) {
+    const strength = shakeAmount * (shakeTime / shakeTotal);
+    ctx.translate((Math.random() - 0.5) * 2 * strength, (Math.random() - 0.5) * 2 * strength);
+  }
+
+  drawStars(theme);
   if (screen !== "title" && screen !== "connecting") {
     rocks.forEach(drawRock);
     bosses.forEach(drawBoss);
@@ -1326,6 +1438,8 @@ function draw() {
     drawBanner();
   }
   drawSparks();
+  drawFloaters();
+  ctx.restore();
 
   if (flashTime > 0) {
     ctx.fillStyle = "rgba(255, 255, 255, " + (flashTime / 0.25) * 0.7 + ")";
@@ -1336,9 +1450,9 @@ function draw() {
   drawScreenMessage();
 }
 
-function drawStars() {
+function drawStars(theme) {
   for (const star of stars) {
-    ctx.fillStyle = star.color;
+    ctx.fillStyle = star.near ? theme.starNear : theme.starFar;
     ctx.fillRect(star.x, star.y, star.size, star.size);
   }
 }
@@ -1479,7 +1593,7 @@ function drawWatcherBeam(boss) {
 }
 
 function drawRock(rock) {
-  ctx.fillStyle = "#6f6a8f";
+  ctx.fillStyle = themeFor(level).rock;
   fillEllipse(rock.x + rock.width / 2, rock.y + rock.height / 2, rock.width / 2, rock.height / 2);
 }
 
@@ -1637,7 +1751,7 @@ function drawHud() {
   ctx.textAlign = "left";
   ctx.fillText((together ? "Team " : "Score ") + score, 20, 32);
   ctx.textAlign = "center";
-  ctx.fillText("Level " + level + "   ·   Best " + highScore, WIDTH / 2, 32);
+  ctx.fillText("Level " + level + "  ·  " + themeFor(level).name + "  ·  Best " + highScore, WIDTH / 2, 32);
   for (let i = 0; i < mine.lives; i++) drawShip(WIDTH - 40 - i * 34, 14, 26, 20, mine.color);
   if (!GameKit.sound.on) {
     ctx.textAlign = "left";
@@ -1645,8 +1759,39 @@ function drawHud() {
     ctx.fillText("Sound off", 20, together ? 72 : 52);
   }
   if (together) drawTeam();
+  drawCombo();
   drawBossHealthBar();
   drawActivePowerUps();
+}
+
+// The combo meter, top right under the lives: the multiplier and a bar that drains as time runs out.
+function drawCombo() {
+  if (combo.count <= 0) return;
+  const mult = comboMultiplier();
+  const right = WIDTH - 20;
+  ctx.textAlign = "right";
+  ctx.fillStyle = mult >= 5 ? "#ff7ab8" : mult >= 3 ? "#ffb454" : "#ffd84d";
+  ctx.font = "bold 28px system-ui, sans-serif";
+  ctx.fillText("×" + mult, right, 66);
+  ctx.fillStyle = "#c7cdf5";
+  ctx.font = "13px system-ui, sans-serif";
+  ctx.fillText("COMBO " + combo.count, right - 50, 64);
+  ctx.fillStyle = "#2a2f5c";
+  ctx.fillRect(right - 120, 72, 120, 6);
+  ctx.fillStyle = "#ffd84d";
+  ctx.fillRect(right - 120, 72, 120 * clamp(combo.timer / COMBO_SECONDS, 0, 1), 6);
+}
+
+// The "+score" pop-ups that float up from popped gloops.
+function drawFloaters() {
+  ctx.textAlign = "center";
+  ctx.font = "bold 16px system-ui, sans-serif";
+  for (const floater of floaters) {
+    ctx.globalAlpha = clamp(floater.life / 0.5, 0, 1);
+    ctx.fillStyle = floater.color;
+    ctx.fillText(floater.text, floater.x, floater.y);
+  }
+  ctx.globalAlpha = 1;
 }
 
 // With a team: everyone's name, in their colour, with ships left.
@@ -1878,7 +2023,7 @@ function drawRunStats(x, y) {
     ["Bosses beaten", s.bosses],
     ["Items caught", s.items],
     ["Ships lost", s.shipsLost],
-    ["Star Bombs used", s.bombsUsed],
+    ["Best combo", "×" + Math.max(s.bestCombo, 1)],
   ];
   ctx.textAlign = "left";
   ctx.fillStyle = "#8fd3ff";
@@ -1985,6 +2130,39 @@ function randomFrom(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
+// The combo: popping gloops in quick succession raises a score multiplier. The whole team shares one chain, and
+// the bigger the team the more kills a step takes (a team pops faster), so it's equally hard to build at any size.
+function comboMultiplier() {
+  return clamp(1 + Math.floor(combo.count / (COMBO_KILLS_PER_STEP * Math.max(players.length, 1))), 1, MAX_COMBO);
+}
+
+function bumpCombo() {
+  combo.count += 1;
+  combo.timer = COMBO_SECONDS;
+  bestCombo = Math.max(bestCombo, comboMultiplier());
+}
+
+function breakCombo() {
+  combo.count = 0;
+  combo.timer = 0;
+}
+
+// Screen shake and "+score" pop-ups are "juice": small touches that make hits feel good. The host passes
+// them on to the other devices (as events), so everyone feels the same boom.
+function shake(amount, seconds) {
+  if (net.role === "host") net.events.push(["h", amount, seconds]);
+  if (!shakeOn) return;
+  shakeAmount = amount;
+  shakeTime = seconds;
+  shakeTotal = seconds;
+}
+
+function floatText(x, y, text, color) {
+  if (net.role === "host") net.events.push(["f", Math.round(x), Math.round(y), text, color]);
+  if (floaters.length >= MAX_FLOATERS) return;
+  floaters.push({ x: x, y: y, text: text, color: color, life: 0.8 });
+}
+
 // Points go to the team score, and to the player who earned them.
 function addScore(points, byPlayer) {
   score += points;
@@ -2020,7 +2198,7 @@ function makeStars() {
       y: Math.random() * HEIGHT,
       size: near ? 2 : 1,
       speed: near ? 28 : 12,
-      color: near ? "#c8d0ff" : "#6a72a8",
+      near: near,
     });
   }
   return list;
@@ -2061,7 +2239,7 @@ if (nameSave && nameSave.addEventListener) nameSave.addEventListener("click", sa
 
 // The run's numbers. "stats" adds up the whole team; "players" keeps each person's own.
 function buildResult() {
-  const total = { seconds: runSeconds, bosses: bossesBeaten, pops: 0, shots: 0, hitShots: 0, items: 0, shipsLost: 0, bombsUsed: 0 };
+  const total = { seconds: runSeconds, bosses: bossesBeaten, bestCombo: bestCombo, pops: 0, shots: 0, hitShots: 0, items: 0, shipsLost: 0, bombsUsed: 0 };
   for (const p of players) {
     for (const key of ["pops", "shots", "hitShots", "items", "shipsLost", "bombsUsed"]) total[key] += p.stats[key];
   }
@@ -2189,6 +2367,7 @@ function buildSnapshot() {
     bn: bossName, bh: bossHealthLeft, bH: bossHealthTotal,
     ban: bannerTime > 0 ? [bannerText, round1(bannerTime)] : 0,
     fl: flashTime > 0 ? Math.round(flashTime * 100) / 100 : 0,
+    cb: [combo.count, round1(combo.timer)],
     g: gloops.map((g) => [r(g.x), r(g.y), GLOOP_KINDS.indexOf(g.type), g.row, g.column, g.health, g.flash > 0 ? 1 : 0]),
     b: bosses.map((b) => [BOSS_KINDS.indexOf(b.kind), r(b.x), r(b.y), b.width, b.height,
       BOSS_STATES.indexOf(b.state), b.flash > 0 ? 1 : 0, b.health, b.maxHealth, b.targetId || ""]),
@@ -2222,6 +2401,7 @@ function applySnapshot(s) {
   bannerText = Array.isArray(s.ban) ? String(s.ban[0]) : "";
   bannerTime = Array.isArray(s.ban) ? num(s.ban[1]) : 0;
   flashTime = num(s.fl);
+  combo = { count: Array.isArray(s.cb) ? num(s.cb[0]) : 0, timer: Array.isArray(s.cb) ? num(s.cb[1]) : 0 };
 
   gloops = list(s.g).map((a) => ({
     x: num(a[0]), y: num(a[1]), width: GLOOP_WIDTH, height: GLOOP_HEIGHT,
@@ -2271,6 +2451,8 @@ function applySnapshot(s) {
   // Replay the host's sounds and sparks here.
   for (const e of list(s.ev).slice(0, 80)) {
     if (e[0] === "s" && (!e[4] || e[4] === net.myId)) playSoundHere(num(e[1]), num(e[2]) || 0.1, String(e[3]));
+    if (e[0] === "h") shake(clamp(num(e[1]), 0, 14), clamp(num(e[2]), 0, 1));
+    if (e[0] === "f") floatText(num(e[1]), num(e[2]), String(e[3]).slice(0, 8), /^#[0-9a-f]{6}$/i.test(e[4]) ? e[4] : "#ffffff");
     if (e[0] === "k") makeSparksAt(num(e[1]), num(e[2]), String(e[3]), Math.min(num(e[4]), 40));
   }
   net.gotSnapshot = true;
@@ -2280,6 +2462,7 @@ function applySnapshot(s) {
 function updateClient(dt) {
   clock += dt;
   flashTime -= dt;
+  combo.timer -= dt;
   updateBackground(dt);
   if (screen !== "playing") return;
 

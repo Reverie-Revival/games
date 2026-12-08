@@ -7,11 +7,15 @@ const FAKE = readFile(ROOT + "/tools/tests/fake-browser.js");
 const KIT = readFile(ROOT + "/shared/game-kit.js");
 const PEEK = "globalThis.T = { get screen() { return screen; }, get level() { return level; }, get score() { return score; }," +
   " get players() { return players; }, get gloops() { return gloops; }, get bossHealthTotal() { return bossHealthTotal; }, get bosses() { return bosses; }, get askingName() { return askingName; }, get result() { return result; }, get saved() { return savedEntryId; }, get nameInput() { return nameInput; } };";
+// The same "random" numbers every run, so a test that passes today passes tomorrow (and a failure can be repeated).
+// Each pretend game has its own Math, so every one gets the seeded version.
+const SEED_RANDOM = "(function () { var seed = 12345; Math.random = function () { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }; })();";
 let failures = 0;
 function fail(text) { failures++; print("FAIL " + text); }
 function world(role) {
   const g = createGlobalObject();
   g.loadString("var __ROLE__ = " + JSON.stringify(role) + ";\n" + FAKE);
+  g.loadString(SEED_RANDOM);
   g.loadString(KIT);
   g.loadString(GAME);
   g.loadString(PEEK);
@@ -27,6 +31,7 @@ function press(g, code) { g.__key("keyup", code); g.__key("keydown", code); }
     try { g.__frame(1000 / 60); } catch (e) { fail("solo: " + e); break; }
     const s = g.T.screen;
     seen[s] = true;
+    if (!seen.choosing) for (const p of g.T.players) p.shields = 3; // survive long enough to see a whole level, then die normally
     if (i % 30 === 0 && (s === "title" || s === "choosing" || s === "gameOver")) press(g, "Space");
     if (i % 60 === 0) g.__key("keydown", "Space");
     if (i % 120 === 0) { g.__key("keyup", "ArrowLeft"); g.__key("keydown", "ArrowRight"); }
@@ -138,4 +143,50 @@ function press(g, code) { g.__key("keyup", code); g.__key("keydown", code); }
   if (forged.mode !== "Solo" || forged.score > 1e9 || forged.level !== 0 || /[<>]/.test(forged.name) || "bad key!" in forged.stats || forged.stats.pops !== 7) fail("scores: a forged record was not cleaned: " + JSON.stringify(forged));
 }
 
+
+// 6. Level variety: every rock layout fits on the screen, every level has a layout and a theme, and rocks wear away.
+{
+  const g = world("solo");
+  g.loadString("globalThis.LAYOUTS = ROCK_LAYOUTS; globalThis.THEME_LIST = THEMES; globalThis.ORDER = LAYOUT_ORDER;");
+  for (const name of Object.keys(g.LAYOUTS)) {
+    for (const [x, y, w, h, hp] of g.LAYOUTS[name]) {
+      if (!(x >= 0 && x + w <= 800 && y >= 380 && y + h <= 500 && hp > 0 && w > 0 && h > 0)) fail("layout " + name + " has a rock off the screen or empty: " + [x, y, w, h, hp]);
+    }
+  }
+  for (let level = 1; level <= 60; level++) {
+    if (!g.LAYOUTS[g.rockLayoutFor(level)]) fail("level " + level + " has no rock layout");
+    if (!g.themeFor(level) || !g.themeFor(level).name) fail("level " + level + " has no theme");
+  }
+  if (g.rockLayoutFor(1) !== "threeRocks" || g.rockLayoutFor(10) !== "noRocks") fail("layout order changed unexpectedly");
+  if (g.themeFor(1) === g.themeFor(4) || g.themeFor(1) !== g.themeFor(3)) fail("a theme should last three levels");
+  // A rock loses the same share of its size per hit, and dies when its health runs out.
+  const rock = { x: 100, y: 400, width: 100, height: 50, health: 4, maxHealth: 4, fullWidth: 100, fullHeight: 50 };
+  g.damageRock(rock, 2);
+  if (Math.abs(rock.width - 78) > 0.01 || rock.dead) fail("rock wear is wrong: width " + rock.width);
+  g.damageRock(rock, 2);
+  if (!rock.dead) fail("a rock at zero health should be dead");
+  print("levels: " + Object.keys(g.LAYOUTS).length + " rock layouts and " + g.THEME_LIST.length + " themes check out");
+}
+
+// 7. Combo: kills in a row raise the multiplier, a bigger team needs more kills per step, a hit ends the chain.
+{
+  const g = world("solo");
+  press(g, "Space"); g.__frame(1000 / 60);
+  if (g.comboMultiplier() !== 1) fail("combo should start at x1");
+  for (let i = 0; i < 4; i++) g.bumpCombo();
+  if (g.comboMultiplier() !== 2) fail("4 kills should make x2, got x" + g.comboMultiplier());
+  for (let i = 0; i < 200; i++) g.bumpCombo();
+  if (g.comboMultiplier() !== 8) fail("combo should stop at x8, got x" + g.comboMultiplier());
+  g.breakCombo();
+  if (g.comboMultiplier() !== 1) fail("breaking the combo should reset it");
+  for (let i = 0; i < 200; i++) g.__frame(1000 / 60); // no kills for a while: it must stay at x1
+  const team = [{ id: "p1", name: "One", color: "#69c9ff", host: true }, { id: "p2", name: "Two", color: "#ff7ab8" }];
+  const H = world("host");
+  H.__handlers.onInit({ role: "host", myId: "p1", players: team });
+  for (let i = 0; i < 4; i++) H.bumpCombo();
+  if (H.comboMultiplier() !== 1) fail("a 2-player team should need 8 kills for x2");
+  for (let i = 0; i < 4; i++) H.bumpCombo();
+  if (H.comboMultiplier() !== 2) fail("8 team kills should make x2");
+  print("combo: x1 to x8, team steps scale, reset works");
+}
 print(failures ? "gloop-patrol: " + failures + " problem(s)" : "gloop-patrol: OK");
