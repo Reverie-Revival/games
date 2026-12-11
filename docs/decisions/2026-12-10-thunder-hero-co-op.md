@@ -16,6 +16,8 @@
   with one heart. Beating a boss revives everyone and gives each a heart. All down = game over, host continues.
 - Each hero slides down the pole; the level is won when everyone still up has finished.
 
+- If the team scrolls past a grave, the fallen hero rejoins at the screen edge with one heart (no one gets stuck).
+
 ## Known limits
 - Clients have no "predict my own hero" step yet, so on a slow connection jumps feel a little delayed (Gloop Patrol
   steers its own ship locally; a platformer needs a bigger change to do the same).
@@ -25,3 +27,6 @@
 ## Testing
 `tools/tests/thunder-hero.js` (part of `tools/check.sh`): solo run to the pole, out-of-hearts and continue, and a team
 of 3 with a real second device: ready-up, boss, knock-out, revive, win, snapshot size.
+
+`tools/tests/thunder-hero-adversarial.js` (check.sh step 7) holds the attack tests: hostile messages and snapshots, joining and
+leaving mid-fight, frozen shots, floating graves, worst-case snapshot size.

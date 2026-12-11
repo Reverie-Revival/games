@@ -57,5 +57,10 @@ result=$("$JSC" tools/tests/thunder-hero.js -- "$PWD" 2>&1)
 echo "$result" | sed 's/^/   /'
 echo "$result" | grep -q -E "FAIL|Exception|Error" && say_problem "Thunder Hero test run failed"
 
+echo "7. Thunder Hero attack tests (hostile messages, joining and leaving, edge cases)"
+result=$("$JSC" tools/tests/thunder-hero-adversarial.js -- "$PWD" 2>&1)
+echo "$result" | grep -v "^ok" | sed 's/^/   /'
+echo "$result" | grep -q -E "BUG|Exception" && say_problem "Thunder Hero attack tests found a problem"
+
 echo
 if [ "$problems" -eq 0 ]; then echo "All checks passed."; else echo "$problems problem(s) found."; exit 1; fi

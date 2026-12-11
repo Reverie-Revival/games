@@ -357,6 +357,7 @@ function asHero(h, fn) {
   try { return fn(); }
   finally { storeHero(h); if (before) loadHero(before); }
 }
+function unreadyAll() { for (const o of heroes) o.ready = false; }
 function me() { return heroes.find((h) => h.id === net.myId) || heroes[0]; }
 function isHost() { return net.role !== "client"; }
 
@@ -374,7 +375,7 @@ function heroKeyDown(h, name) {
     if (name === "enter" || name === " ") {
       if ((state === "title" || state === "win") && host) {
         state = "select";                                          // pick a hero first
-        for (const o of heroes) o.ready = false;
+        unreadyAll();
       } else if (state === "select") {
         cur.ready = true;                                          // locked in
         if (heroes.every((o) => o.ready)) startGame(false);        // everyone ready: start
@@ -382,7 +383,7 @@ function heroKeyDown(h, name) {
     }
     if (name === "n" && state === "over" && host) {                // start over (pick a hero again)
       state = "select";
-      for (const o of heroes) o.ready = false;
+      unreadyAll();
     }
     if (state === "select") {                                      // choose a hero
       const before = heroIndex;
@@ -702,7 +703,9 @@ function hurtPlayer() {
 function knockOut(h) {
   h.down = true;
   h.reviveT = 0;
-  h.grave = { x: player.x + player.w / 2, y: player.y + player.h };
+  h.grave = { x: player.x + player.w / 2, y: groundUnder(player) };
+  shots = [];                    // nothing should stay frozen in the air
+  axes = [];
   player.fin = null;
   player.swing = null;
   player.slamming = false;
@@ -715,13 +718,22 @@ function knockOut(h) {
   }
 }
 
-// Bring a downed hero back with one heart, at their grave.
-function reviveHero(h) {
+// The height of whatever is under a hero (a platform top, or the grass).
+function groundUnder(p) {
+  let y = GROUND;
+  for (const s of solids) {
+    if (!s.dead && s.y >= p.y + p.h - 4 && s.y < y && p.x < s.x + s.w && p.x + p.w > s.x) y = s.y;
+  }
+  return y;
+}
+
+// Bring a downed hero back with one heart, at their grave (or at `atX`, if given).
+function reviveHero(h, atX) {
   asHero(h, () => {
     h.down = false;
     h.reviveT = 0;
     lives = 1;
-    player.x = h.grave.x - player.w / 2;
+    player.x = (atX === undefined ? h.grave.x : atX) - player.w / 2;
     player.y = h.grave.y - player.h;
     player.vx = 0;
     player.vy = 0;
@@ -741,6 +753,7 @@ function updateRevives(dt) {
       Math.abs(o.player.y + o.player.h - h.grave.y) < 90);
     h.reviveT = near ? h.reviveT + dt : Math.max(0, h.reviveT - dt);
     if (h.reviveT >= REVIVE_SECONDS) reviveHero(h);
+    else if (!currentArena && h.grave.x < camera + 10) reviveHero(h, camera + 40);   // the team moved on: rejoin at the screen edge
   }
 }
 
@@ -800,18 +813,9 @@ function update(dt) {
     : Math.max(0, Math.min(LEVEL_WIDTH - WIDTH, lead >= 0 ? lead - 260 : 0));
   camera += (target - camera) * Math.min(1, dt * 8);
   if (shake > 0) shake -= dt;
-  for (const h of heroes) {      // these only count for one frame
-    h.jumpPressed = false;
-    h.slamPressed = false;
-    h.attackPressed = false;
-    h.dashPressed = false;
-    h.finisherPressed = false;
-  }
-  jumpPressed = false;
-  slamPressed = false;
-  attackPressed = false;
-  dashPressed = false;
-  finisherPressed = false;
+  storeHero(cur);                // button presses only count for one frame: clear them for everyone
+  for (const h of heroes) h.jumpPressed = h.slamPressed = h.attackPressed = h.dashPressed = h.finisherPressed = false;
+  loadHero(cur);
 }
 
 function updatePlayer(dt) {
@@ -4466,7 +4470,8 @@ function draw() {
 // ---------------------------------------------------------------------------
 const SNAPSHOTS_PER_SECOND = 20;
 const STATES = ["title", "select", "play", "paused", "win", "over"];
-const SNAP_LIMIT = 14000;        // characters; the room refuses anything over about 15,500
+// Every list in a snapshot is capped, so the worst case (4 heroes, a boss and lots of shots) is about 12,500
+// characters. The room refuses anything over about 15,500; tools/tests/thunder-hero-adversarial.js checks this.
 
 // The list of people in the room changed (someone joined or left).
 function setTeam(list) {
@@ -4491,7 +4496,7 @@ function setTeam(list) {
     return h;
   });
   loadHero(me());
-  if (state === "select" && heroes.every((h) => h.ready)) startGame(false);
+  if (isHost() && state === "select" && heroes.every((h) => h.ready)) startGame(false);
 }
 
 // Host: a message from one of the other devices.
@@ -4559,11 +4564,6 @@ function buildSnapshot() {
     rg: rings.slice(0, 8).map((r) => [Math.round(r.x), Math.round(r.y), Math.round(r.r), Math.round(r.life * 100) / 100, r.color]),
     ev: net.events.splice(0),
   };
-  if (JSON.stringify(snap).length > SNAP_LIMIT) {        // too much going on: drop the decorations first
-    snap.ev = [];
-    snap.rg = [];
-    snap.pr = snap.pr.slice(0, 16);
-  }
   return snap;
 }
 
@@ -4597,7 +4597,7 @@ function applySnapshot(m) {
   blasts = list(m.bl).map((x) => obj(x));
   rings = list(m.rg).map((a) => ({ x: num(a[0]), y: num(a[1]), r: num(a[2]), life: num(a[3]), color: /^#[0-9a-f]{3,8}$/i.test(a[4]) ? a[4] : "#ffffff" }));
 
-  if (m.bo && typeof m.bo === "object") {
+  if (m.bo && typeof m.bo === "object" && BOSS_TYPES[m.bo.kind] && typeof BOSS_DRAW[m.bo.kind] === "function") {
     const old = boss;
     boss = obj(m.bo);
     boss.arena = arenas[m.ca] || arenas[0];
@@ -4614,14 +4614,18 @@ function applySnapshot(m) {
     const hero = heroes.find((o) => o.id === h.i);
     if (!hero) continue;
     const p = obj(h.p);
-    const old = hero.player;
-    const mine = hero.player ? hero.player : makePlayer(num(p.x));
-    for (const key of PLAYER_FIELDS) if (key in p) mine[key] = p[key];
-    mine.tx = num(p.x);
-    mine.ty = num(p.y);
-    if (!old || Math.abs(mine.tx - old.x) > 250) { mine.x = mine.tx; mine.y = mine.ty; }
-    else { mine.x = old.x; mine.y = old.y; }
-    if (!(mine.fin && typeof mine.fin === "object")) mine.fin = null;
+    const mine = hero.player || makePlayer(num(p.x));
+    const ox = mine.x, oy = mine.y;                 // where it is drawn now, before copying the host's numbers
+    for (const key of PLAYER_FIELDS) {
+      const v = p[key];
+      if (key === "swing" || key === "fin") mine[key] = v && typeof v === "object" && !Array.isArray(v) ? v : null;
+      else if (typeof mine[key] === "boolean") mine[key] = v === true;
+      else mine[key] = num(v);
+    }
+    mine.tx = mine.x;
+    mine.ty = mine.y;
+    if (Math.abs(mine.tx - ox) > 250) { mine.x = mine.tx; mine.y = mine.ty; }   // far away: jump there
+    else { mine.x = ox; mine.y = oy; }                                           // close: glide (updateClient)
     hero.player = mine;
     hero.heroId = HERO_IDS.includes(h.hi) ? h.hi : "thunder";
     hero.heroIndex = Math.max(0, Math.min(HERO_IDS.length - 1, num(h.ix)));
