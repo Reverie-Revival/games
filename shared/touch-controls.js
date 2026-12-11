@@ -114,8 +114,8 @@
         const i = document.createElement("span"); i.className = "ico"; i.textContent = b.icon;
         el.append(i, b.label || "");
       } else el.textContent = b.label || "";
-      // Action buttons (not the arrows, not Home) are 15% bigger: the kids found them a bit small on iPads.
-      const grow = (b.kind === "dpad" || b.deco || b.href) ? 1 : 1.15;
+      // Action buttons (not the arrows, not Home) are 25% bigger: the kids found them a bit small on iPads.
+      const grow = (b.kind === "dpad" || b.deco || b.href) ? 1 : 1.25;
       el.style.setProperty("--s", (b.size || 12) * grow);
       if (b.color) {            // a bright centre and a darker edge make the button look round and shiny
         el.style.setProperty("--c", b.color);
