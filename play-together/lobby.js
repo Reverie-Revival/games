@@ -17,6 +17,13 @@ const GAMES = [
     picture: "../thumbs/gloop-patrol/1.jpg",
     info: "1 to 4 players. Team up against the gloops: more players, more gloops!",
   },
+  {
+    id: "thunder-hero",
+    title: "Thunder Hero",
+    page: "../thunder-hero/index.html",
+    picture: "../thumbs/thunder-hero/1.jpg",
+    info: "2 to 4 players. Everyone picks a hero and runs the level together. Revive a fallen friend!",
+  },
 ];
 
 const $ = (id) => document.getElementById(id);

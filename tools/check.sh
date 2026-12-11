@@ -6,6 +6,7 @@
 # 3. Makes sure every game has its files, a homepage cabinet and screenshots.
 # 4. Looks for personal details that must never go in this public repo.
 # 5. Plays Gloop Patrol in the terminal, alone and as a team of 4.
+# 6. Plays Thunder Hero in the terminal, alone and as a team of 3 (host plus a second device).
 # Uses macOS's built-in JavaScript engine (jsc), so nothing needs installing.
 cd "$(dirname "$0")/.." || exit 1
 JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc
@@ -50,6 +51,11 @@ echo "5. Gloop Patrol test run"
 result=$("$JSC" tools/tests/gloop-patrol.js -- "$PWD" 2>&1)
 echo "$result" | sed 's/^/   /'
 echo "$result" | grep -q -E "FAIL|Exception" && say_problem "Gloop Patrol test run failed"
+
+echo "6. Thunder Hero test run (alone, and as a team of 3 with a second device)"
+result=$("$JSC" tools/tests/thunder-hero.js -- "$PWD" 2>&1)
+echo "$result" | sed 's/^/   /'
+echo "$result" | grep -q -E "FAIL|Exception|Error" && say_problem "Thunder Hero test run failed"
 
 echo
 if [ "$problems" -eq 0 ]; then echo "All checks passed."; else echo "$problems problem(s) found."; exit 1; fi

@@ -94,6 +94,8 @@ For games where several people could play at once:
   send their position and button presses back.
 - Check every message from another device (type, shape, number ranges, allowed keys). Show names as text only.
 - Scale difficulty with a table by team size (see `TEAM_SCALING` in `gloop-patrol/game.js`).
+- A game written for one hero can use the "hero record" trick instead of a rewrite: see
+  `docs/decisions/2026-12-10-thunder-hero-co-op.md`.
 - Add the game to the `GAMES` list in `play-together/lobby.js`. The page address comes from that list only.
 - No chat, accounts or stored personal data, ever.
 

@@ -2,7 +2,7 @@
 // A side-scrolling platformer. Run right, jump over rocks, barrels, trees and
 // spikes, smash boxes for coins, and slide down the pole at the end.
 //
-// Like every game, it is one big loop (section 12):
+// Like every game, it is one big loop (section 13):
 //   1. update() moves everything a tiny bit and applies the rules.
 //   2. draw()   paints everything where it is now.
 
@@ -17,6 +17,7 @@ const GROUND = 370;              // y of the grass top; everything stands on it
 const LEVEL_WIDTH = 37200;       // how long the level is, in pixels
 const POLE_X = 36700;            // where the end pole stands
 const ARENA_WIDTH = 800;         // how wide a boss arena is (one screen)
+const REVIVE_SECONDS = 2;        // how long a teammate stands at your grave to bring you back
 const BOSS_COINS = 20;           // coins a defeated boss drops
 
 // How much damage each attack does to a boss. Bosses have between 4 and 8 health.
@@ -295,12 +296,112 @@ function fitCanvas() {
 }
 fitCanvas();
 
-const keys = {};                 // keys[name] is true while a key is held down
+// Who is playing, and how. "solo" is one player on one device. With Play Together the
+// host's device is "host" and every other device is a "client" (see section 12).
+const net = {
+  role: window.GameLink ? GameLink.role() : "solo",
+  myId: "solo",
+  events: [],          // sounds and sparks the host passes on to the other devices
+  sendTimer: 0,
+  gotSnapshot: false,
+};
+const together = net.role !== "solo";
+
+// The keys one hero uses. The same list is checked again on the host, so another device
+// can only ever press these.
+const HERO_KEYS = ["arrowleft", "arrowright", "arrowup", "arrowdown", " ", "w", "a", "s", "d", "shift", "c", "x", "z", "v",
+  "q", "e", "n", "enter", "p", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+// EVERY HERO HAS THEIR OWN "personal" values: hearts, hotbar, finisher charge, held keys...
+// The rules below were written for one hero, using the plain names `player`, `lives`, `bag`
+// and so on. To let several heroes share the same rules, asHero(hero, function) loads that
+// hero's values into those names, runs the function, and saves them back. (See HERO_FIELDS.)
+let heroes = [];                 // everyone playing (a team of one when playing alone)
+let cur = null;                  // the hero whose values are loaded right now
+
+let keys = {};                   // keys[name] is true while a key is held down
 let jumpPressed = false;         // true for one frame when jump is first pressed
 let slamPressed = false;         // true for one frame when down is first pressed
 let attackPressed = false;       // true for one frame when X (attack / use item) is pressed
 let dashPressed = false;         // true for one frame when Shift or C (dash) is pressed
 let finisherPressed = false;     // true for one frame when Z is pressed
+
+function makeHero(id, name, color) {
+  return {
+    id, name, color,
+    player: null, keys: {}, jumpPressed: false, slamPressed: false, attackPressed: false, dashPressed: false,
+    finisherPressed: false, lives: 0, maxLives: 0, charge: 0, bag: null, selected: 0, heroId: "thunder",
+    shots: [], axes: [], toast: null, heroIndex: 0,
+    ready: false,                // picked a hero and pressed Enter on the select screen
+    down: false, grave: null, reviveT: 0,   // out of hearts: a teammate standing at the grave brings you back
+  };
+}
+function loadHero(h) {
+  cur = h; player = h.player; keys = h.keys;
+  jumpPressed = h.jumpPressed; slamPressed = h.slamPressed; attackPressed = h.attackPressed;
+  dashPressed = h.dashPressed; finisherPressed = h.finisherPressed;
+  lives = h.lives; maxLives = h.maxLives; charge = h.charge; bag = h.bag; selected = h.selected;
+  heroId = h.heroId; shots = h.shots; axes = h.axes; toast = h.toast; heroIndex = h.heroIndex;
+}
+function storeHero(h) {
+  h.player = player; h.keys = keys;
+  h.jumpPressed = jumpPressed; h.slamPressed = slamPressed; h.attackPressed = attackPressed;
+  h.dashPressed = dashPressed; h.finisherPressed = finisherPressed;
+  h.lives = lives; h.maxLives = maxLives; h.charge = charge; h.bag = bag; h.selected = selected;
+  h.heroId = heroId; h.shots = shots; h.axes = axes; h.toast = toast; h.heroIndex = heroIndex;
+}
+function asHero(h, fn) {
+  const before = cur;
+  if (before) storeHero(before);
+  loadHero(h);
+  try { return fn(); }
+  finally { storeHero(h); if (before) loadHero(before); }
+}
+function me() { return heroes.find((h) => h.id === net.myId) || heroes[0]; }
+function isHost() { return net.role !== "client"; }
+
+// Key presses for ONE hero. On the host these come from the keyboard (hero = me) or from
+// another device's message. Clients don't call these: they pass the key on to the host.
+function heroKeyDown(h, name) {
+  asHero(h, () => {
+    keys[name] = true;
+    if (name === " " || name === "arrowup" || name === "w") jumpPressed = true;
+    if (name === "arrowdown" || name === "s") slamPressed = true;
+    if (name === "shift" || name === "c") dashPressed = true;
+    if (name === "x") attackPressed = true;
+    if (name === "z") finisherPressed = true;
+    const host = h === me() && isHost();
+    if (name === "enter" || name === " ") {
+      if ((state === "title" || state === "win") && host) {
+        state = "select";                                          // pick a hero first
+        for (const o of heroes) o.ready = false;
+      } else if (state === "select") {
+        cur.ready = true;                                          // locked in
+        if (heroes.every((o) => o.ready)) startGame(false);        // everyone ready: start
+      } else if (state === "over" && host) startGame(true);        // continue from the last boss
+    }
+    if (name === "n" && state === "over" && host) {                // start over (pick a hero again)
+      state = "select";
+      for (const o of heroes) o.ready = false;
+    }
+    if (state === "select") {                                      // choose a hero
+      const before = heroIndex;
+      if (name === "arrowleft" || name === "a") heroIndex = (heroIndex + HERO_IDS.length - 1) % HERO_IDS.length;
+      if (name === "arrowright" || name === "d") heroIndex = (heroIndex + 1) % HERO_IDS.length;
+      if (/^[1-5]$/.test(name)) heroIndex = Number(name) - 1;
+      if (heroIndex !== before) cur.ready = false;
+    }
+    if (state === "play") {         // pick a hotbar slot, like in Minecraft
+      if (/^[1-9]$/.test(name)) selected = Number(name) - 1;
+      if (name === "q") selected = (selected + HOTBAR.length - 1) % HOTBAR.length;
+      if (name === "e") selected = (selected + 1) % HOTBAR.length;
+    }
+    if (name === "p" && host && (state === "play" || state === "paused")) {
+      state = state === "play" ? "paused" : "play";
+    }
+  });
+}
+function heroKeyUp(h, name) { h.keys[name] = false; if (h === cur) keys = h.keys; }
 
 window.addEventListener("keydown", (e) => {
   const name = e.key.toLowerCase();
@@ -308,43 +409,35 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();          // stop the page from scrolling
   }
   if (e.repeat) return;
-  keys[name] = true;
   startSound();
-  if (name === " " || name === "arrowup" || name === "w") jumpPressed = true;
-  if (name === "arrowdown" || name === "s") slamPressed = true;
-  if (name === "shift" || name === "c") dashPressed = true;
-  if (name === "x") attackPressed = true;
-  if (name === "z") finisherPressed = true;
-  if (name === "enter" || name === " ") {
-    if (state === "title" || state === "win") state = "select";   // pick a hero first
-    else if (state === "select") startGame(false);                // start with the hero you picked
-    else if (state === "over") startGame(true);                   // continue from the last boss
+  if (name === "m") { muted = !muted; return; }                    // sound is each device's own choice
+  if (net.role === "client") {
+    if (HERO_KEYS.includes(name)) GameLink.send({ t: "k", k: name, d: 1 });
+    return;
   }
-  if (name === "n" && state === "over") state = "select";         // start over (pick a hero again)
-  if (state === "select") {                                       // choose a hero
-    if (name === "arrowleft" || name === "a") heroIndex = (heroIndex + HERO_IDS.length - 1) % HERO_IDS.length;
-    if (name === "arrowright" || name === "d") heroIndex = (heroIndex + 1) % HERO_IDS.length;
-    if (/^[1-5]$/.test(name)) heroIndex = Number(name) - 1;
-  }
-  if (state === "play") {         // pick a hotbar slot, like in Minecraft
-    if (/^[1-9]$/.test(name)) selected = Number(name) - 1;
-    if (name === "q") selected = (selected + HOTBAR.length - 1) % HOTBAR.length;
-    if (name === "e") selected = (selected + 1) % HOTBAR.length;
-  }
-  if (name === "p" && (state === "play" || state === "paused")) {
-    state = state === "play" ? "paused" : "play";
-  }
-  if (name === "m") muted = !muted;
+  if (HERO_KEYS.includes(name)) heroKeyDown(me(), name);
 });
-window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+window.addEventListener("keyup", (e) => {
+  const name = e.key.toLowerCase();
+  if (net.role === "client") {
+    if (HERO_KEYS.includes(name)) GameLink.send({ t: "k", k: name, d: 0 });
+    return;
+  }
+  heroKeyUp(me(), name);
+});
 // The mouse wheel also switches hotbar slots.
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   if (state !== "play") return;
-  selected = (selected + (e.deltaY > 0 ? 1 : HOTBAR.length - 1)) % HOTBAR.length;
+  const dir = e.deltaY > 0 ? "e" : "q";
+  if (net.role === "client") GameLink.send({ t: "k", k: dir, d: 1 });
+  else heroKeyDown(me(), dir);
 }, { passive: false });
 // If the window loses focus, let go of all keys so the hero doesn't run away.
-window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+window.addEventListener("blur", () => {
+  for (const k in me().keys) heroKeyUp(me(), k);
+  if (net.role === "client") GameLink.send({ t: "release" });
+});
 
 // ---------------------------------------------------------------------------
 // 4. SOUND: tiny beeps made with code, so no sound files are needed.
@@ -390,6 +483,15 @@ const sounds = {
   finBoom: () => beep(90, 0.6, "sawtooth", 0.12, 30),
   finBolt: () => beep(1300, 0.15, "square", 0.07, 200),
 };
+// On the host, every sound is also noted down so the other devices can play it too (section 12).
+const SOUND_NAMES = Object.keys(sounds);
+for (const name of SOUND_NAMES) {
+  const original = sounds[name];
+  sounds[name] = (arg) => {
+    if (net.role === "host" && net.events.length < 40) net.events.push(["s", name, typeof arg === "number" ? arg : 0]);
+    original(arg);
+  };
+}
 
 // ---------------------------------------------------------------------------
 // 5. GAME STATE: everything that changes while you play lives here.
@@ -415,6 +517,12 @@ let checkpoint = { x: 80, boss: 0, score: 0, coins: 0 };   // where you restart 
 let camera = 0;                  // how far the world has scrolled
 let shake = 0;                   // screen-shake time left
 let lives, score, coinCount, totalCoins, poleBonus, stateTime, clock = 0;
+let gen = 0;                     // goes up each time a game starts, so other devices know to rebuild the level
+let levelFrom = 0;               // where the level was built from (a restart skips what you already beat)
+
+// The team. Playing alone, it is one hero. With Play Together, setTeam() (section 12) fills it in.
+heroes = [makeHero("solo", "You", "#ffe45e")];
+loadHero(heroes[0]);
 
 function overlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -423,6 +531,7 @@ function overlap(a, b) {
 // Build the level from the LAYOUT list above. When you continue after losing,
 // everything before `fromX` is skipped, because you already beat it.
 function buildLevel(fromX) {
+  levelFrom = fromX;
   solids = [];                   // things you can stand on or bump into
   hazards = [];                  // spikes: they hurt but aren't solid
   coins = [];
@@ -473,14 +582,51 @@ function buildLevel(fromX) {
 
 // keepProgress = true means "continue from the last boss you beat".
 function startGame(keepProgress) {
-  if (!keepProgress) checkpoint = { x: 80, boss: 0, score: 0, coins: 0 };
-  if (!keepProgress) heroId = HERO_IDS[heroIndex];   // a fresh game uses the hero you picked
-  maxLives = HEROES[heroId].hearts;
-  charge = keepProgress ? (checkpoint.charge || 0) : 0;   // continuing keeps your finisher charge
+  if (!keepProgress) checkpoint = { x: 80, boss: 0, score: 0, coins: 0, heroes: {} };
+  gen++;
   finFlash = 0;
   buildLevel(checkpoint.x);
-  player = {
-    x: checkpoint.x, y: GROUND - 44, w: 26, h: 44,
+  heroes.forEach((h, index) => asHero(h, () => {
+    if (!keepProgress) heroId = HERO_IDS[heroIndex];   // a fresh game uses the hero you picked
+    maxLives = HEROES[heroId].hearts;
+    const saved = keepProgress && checkpoint.heroes && checkpoint.heroes[h.id];
+    charge = saved ? (saved.charge || 0) : 0;           // continuing keeps your finisher charge
+    player = makePlayer(checkpoint.x + index * 30);
+    // Continuing keeps what was in your hotbar when you beat the last boss.
+    bag = saved ? { ...saved.bag } : newBag();
+    selected = 0;
+    shots = [];
+    axes = [];
+    toast = null;
+    lives = maxLives;
+    h.down = false;
+    h.ready = false;
+    h.grave = null;
+    h.reviveT = 0;
+    jumpPressed = false;       // don't count the key that started the game as a jump
+    slamPressed = false;
+    attackPressed = false;
+    dashPressed = false;
+    finisherPressed = false;
+  }));
+  particles = [];
+  rings = [];
+  projectiles = [];
+  blasts = [];
+  boss = null;
+  currentArena = null;
+  score = checkpoint.score;
+  coinCount = checkpoint.coins;
+  poleBonus = 0;
+  camera = Math.max(0, checkpoint.x - 260);
+  shake = 0;
+  stateTime = 0;
+  state = "play";
+}
+
+function makePlayer(x) {
+  return {
+    x, y: GROUND - 44, w: 26, h: 44,
     vx: 0, vy: 0, face: 1,
     onGround: true, standing: null,
     coyote: 0, jumpBuffer: 0,    // little grace periods that make jumping forgiving
@@ -492,38 +638,15 @@ function startGame(keepProgress) {
     atkCD: 0, swing: null, combo: 0, comboT: 0,
     suit: 0, suitTime: 0, rCD: 0,   // the Nano Suit: armor points, seconds left, repulsor cooldown
     fin: null, rot: 0,              // fin = the finisher playing right now (or null); rot = spinning
+    sliding: false, slideT: 0, finished: false,   // sliding down the pole at the end
   };
-  // Continuing keeps what was in your hotbar when you beat the last boss.
-  bag = (keepProgress && checkpoint.bag) ? { ...checkpoint.bag } : newBag();
-  selected = 0;
-  shots = [];
-  axes = [];
-  toast = null;
-  particles = [];
-  rings = [];
-  projectiles = [];
-  blasts = [];
-  boss = null;
-  currentArena = null;
-  lives = maxLives;
-  score = checkpoint.score;
-  coinCount = checkpoint.coins;
-  poleBonus = 0;
-  camera = Math.max(0, checkpoint.x - 260);
-  shake = 0;
-  stateTime = 0;
-  jumpPressed = false;           // don't count the key that started the game as a jump
-  slamPressed = false;
-  attackPressed = false;
-  dashPressed = false;
-  finisherPressed = false;
-  state = "play";
 }
 
 // ---------------------------------------------------------------------------
 // 6. EFFECTS: sparks and rings that make hits and smashes feel good
 // ---------------------------------------------------------------------------
 function sparks(x, y, count, colors, speed = 260) {
+  if (net.role === "host" && net.events.length < 40) net.events.push(["k", Math.round(x), Math.round(y), Math.min(count, 16), colors, speed]);
   for (let i = 0; i < count; i++) {
     const angle = Math.random() * Math.PI * 2;
     const v = speed * (0.3 + Math.random() * 0.7);
@@ -539,7 +662,7 @@ function sparks(x, y, count, colors, speed = 260) {
 // 7. HURTING AND BREAKING
 // ---------------------------------------------------------------------------
 function hurtPlayer() {
-  if (player.inv > 0 || player.dashT > 0 || player.fin || state !== "play") return;
+  if (player.inv > 0 || player.dashT > 0 || player.fin || player.sliding || cur.down || state !== "play") return;
   if (player.suit > 0) {         // the Nano Suit's armor takes the hit instead of you
     player.suit--;
     player.inv = 1.0;
@@ -568,11 +691,56 @@ function hurtPlayer() {
   shake = 0.25;
   sparks(player.x + player.w / 2, player.y + player.h / 2, 14, ["#ff5d5d", "#ffd36b"]);
   if (lives <= 0) {
+    knockOut(cur);
+  } else {
+    sounds.hurt();
+  }
+}
+
+// A hero is out of hearts. They stay down (a grave marks the spot) until a teammate stands
+// there for a moment, or a boss is beaten. If every hero is down, the game is over.
+function knockOut(h) {
+  h.down = true;
+  h.reviveT = 0;
+  h.grave = { x: player.x + player.w / 2, y: player.y + player.h };
+  player.fin = null;
+  player.swing = null;
+  player.slamming = false;
+  if (heroes.every((o) => o.down)) {
     state = "over";
     stateTime = 0;
     sounds.over();
   } else {
     sounds.hurt();
+  }
+}
+
+// Bring a downed hero back with one heart, at their grave.
+function reviveHero(h) {
+  asHero(h, () => {
+    h.down = false;
+    h.reviveT = 0;
+    lives = 1;
+    player.x = h.grave.x - player.w / 2;
+    player.y = h.grave.y - player.h;
+    player.vx = 0;
+    player.vy = 0;
+    player.knockTime = 0;
+    player.inv = 1.5;
+    sparks(player.x + player.w / 2, player.y + player.h / 2, 18, ["#7dff9a", "#ffffff"]);
+    rings.push({ x: player.x + player.w / 2, y: player.y + player.h, r: 10, life: 0.5, color: "#7dff9a" });
+    showToast("You're back!");
+    sounds.power();
+  });
+}
+
+function updateRevives(dt) {
+  for (const h of heroes) {
+    if (!h.down || !h.grave) continue;
+    const near = heroes.some((o) => !o.down && Math.abs(o.player.x + o.player.w / 2 - h.grave.x) < 55 &&
+      Math.abs(o.player.y + o.player.h - h.grave.y) < 90);
+    h.reviveT = near ? h.reviveT + dt : Math.max(0, h.reviveT - dt);
+    if (h.reviveT >= REVIVE_SECONDS) reviveHero(h);
   }
 }
 
@@ -603,22 +771,43 @@ function update(dt) {
   clock += dt;
   stateTime += dt;
 
-  if (state === "play") updatePlayer(dt);
-  if (state === "slide") updateSlide(dt);
-  if (state === "play") { updateAxes(dt); updateShots(dt); updateBoss(dt); }
+  if (state === "play") {
+    for (const h of heroes) {
+      if (h.down) continue;      // a downed hero just waits at their grave
+      asHero(h, () => { updatePlayer(dt); updateAxes(dt); updateShots(dt); });
+    }
+    updateRevives(dt);
+    updateBoss(dt);
+    // Everyone still up has slid down the pole: the level is won.
+    const up = heroes.filter((h) => !h.down);
+    if (up.length > 0 && up.every((h) => h.player.finished)) {
+      state = "win";
+      stateTime = 0;
+    }
+  }
   if (toast) toast.time -= dt;
-  if (state === "play" || state === "slide" || state === "over" || state === "win") {
+  for (const h of heroes) if (h !== cur && h.toast) h.toast.time -= dt;
+  if (state === "play" || state === "over" || state === "win") {
     updateCoins(dt);
     updateEffects(dt);
   }
 
-  // The camera follows the hero but never shows past the ends of the level.
+  // The camera follows the hero who is furthest ahead, but never shows past the ends of the level.
   // During a boss fight the camera locks onto the arena instead.
+  const ahead = heroes.filter((h) => !h.down && h.player);
+  const lead = (ahead.length ? ahead : heroes.filter((h) => h.player)).reduce((m, h) => Math.max(m, h.player.x), -1);
   const target = currentArena ? currentArena.left
-    : Math.max(0, Math.min(LEVEL_WIDTH - WIDTH, player ? player.x - 260 : 0));
+    : Math.max(0, Math.min(LEVEL_WIDTH - WIDTH, lead >= 0 ? lead - 260 : 0));
   camera += (target - camera) * Math.min(1, dt * 8);
   if (shake > 0) shake -= dt;
-  jumpPressed = false;           // these only count for one frame
+  for (const h of heroes) {      // these only count for one frame
+    h.jumpPressed = false;
+    h.slamPressed = false;
+    h.attackPressed = false;
+    h.dashPressed = false;
+    h.finisherPressed = false;
+  }
+  jumpPressed = false;
   slamPressed = false;
   attackPressed = false;
   dashPressed = false;
@@ -627,6 +816,11 @@ function update(dt) {
 
 function updatePlayer(dt) {
   const p = player;
+  if (p.sliding) {               // grabbed the pole: slide down it
+    updateSlide(dt);
+    jumpPressed = slamPressed = attackPressed = dashPressed = finisherPressed = false;
+    return;
+  }
   if (p.inv > 0) p.inv -= dt;
   if (p.boots > 0) p.boots -= dt;
   if (p.dashCD > 0) p.dashCD -= dt;
@@ -709,6 +903,7 @@ function updatePlayer(dt) {
   // --- Move sideways, then fix any bumps ---
   p.x += p.vx * dt;
   if (p.x < 0) p.x = 0;
+  if (heroes.length > 1 && !currentArena) p.x = Math.max(p.x, camera + 2);   // a team can't leave anyone behind off-screen
   if (currentArena) {            // invisible walls keep you inside the boss arena
     p.x = Math.max(currentArena.left, Math.min(p.x, currentArena.right - p.w));
   }
@@ -778,14 +973,15 @@ function updatePlayer(dt) {
 
   // --- The pole at the end ---
   if (p.x + p.w > POLE_X && p.x < POLE_X + 12) {
-    state = "slide";
-    stateTime = 0;
+    p.sliding = true;
+    p.slideT = 0;
     p.x = POLE_X - p.w + 2;
     p.vx = 0;
     p.vy = 0;
     p.slamming = false;
-    poleBonus = Math.max(1, Math.round((GROUND - (p.y + p.h)) / 25)) * 100;
-    score += poleBonus;
+    const bonus = Math.max(1, Math.round((GROUND - (p.y + p.h)) / 25)) * 100;
+    poleBonus += bonus;
+    score += bonus;
     sounds.win();
   }
 
@@ -825,13 +1021,11 @@ function land(s) {
 
 function updateSlide(dt) {
   const p = player;
+  p.slideT += dt;
   p.y += 170 * dt;               // slide down the pole
   if (p.y + p.h >= GROUND) {
     p.y = GROUND - p.h;
-    if (stateTime > 0.6) {
-      state = "win";
-      stateTime = 0;
-    }
+    if (p.slideT > 0.6) p.finished = true;
   }
 }
 
@@ -1750,7 +1944,21 @@ function drawSelect() {
   }
   ctx.fillStyle = "#eef0ff";
   ctx.font = "18px system-ui";
-  ctx.fillText("← →  or  1-5  to choose        Enter  to start", WIDTH / 2, 422);
+  if (heroes.length === 1) {
+    ctx.fillText("← →  or  1-5  to choose        Enter  to start", WIDTH / 2, 422);
+  } else {                         // a team: everyone picks, then presses Enter; the game starts when all are ready
+    ctx.fillText("← →  or  1-5  to choose        Enter  when you're ready", WIDTH / 2, 414);
+    ctx.font = "bold 14px system-ui";
+    const total = heroes.reduce((w, h) => w + ctx.measureText(h.name + (h.ready ? " ✓" : " ...")).width + 24, 0);
+    let x = WIDTH / 2 - total / 2;
+    for (const h of heroes) {
+      const text = h.name + (h.ready ? " ✓" : " ...");
+      ctx.textAlign = "left";
+      ctx.fillStyle = h.color;
+      ctx.fillText(text, x, 436);
+      x += ctx.measureText(text).width + 24;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2450,7 +2658,7 @@ const BOSS_AI = {
         if (b.slamT > 0) {
           b.slamT -= dt;
           for (const t of b.targets) {
-            if (overlap(player, { x: t - 32, y: 0, w: 64, h: GROUND })) hurtPlayer();
+            hurtHeroes({ x: t - 32, y: 0, w: 64, h: GROUND });
           }
         }
       } else if (a === "beam") {                   // an eye beam across the arena: low (jump it) or high (stay down)
@@ -2458,7 +2666,7 @@ const BOSS_AI = {
         if (b.beamOn) {
           const rect = b.high ? { x: left, y: GROUND - 125, w: b.x - left, h: 44 }
                               : { x: left, y: GROUND - 34, w: b.x - left, h: 14 };
-          if (overlap(player, rect)) hurtPlayer();
+          hurtHeroes(rect);
         }
       } else if (a === "burst") {                  // a ring of orbs explodes outward
         if (tl < 0.6 && !b.did) {
@@ -2510,7 +2718,7 @@ const BOSS_AI = {
       if (b.slamT > 0) {
         b.slamT -= dt;
         for (const t of b.targets) {
-          if (overlap(player, { x: t - 18, y: GROUND - 150, w: 36, h: 150 })) hurtPlayer();
+          hurtHeroes({ x: t - 18, y: GROUND - 150, w: 36, h: 150 });
         }
       }
       if (b.timer <= 0) { b.phase = "walk"; b.timer = 1.8; b.targets = []; b.slamT = 0; }
@@ -2518,7 +2726,7 @@ const BOSS_AI = {
       b.sweepLen = b.timer > 0.4 ? 0 : 280 * Math.min(1, (0.4 - b.timer) / 0.1);
       if (b.sweepLen > 0) {
         const x1 = b.dir > 0 ? cx + 20 : cx - 20 - b.sweepLen;
-        if (overlap(player, { x: x1, y: GROUND - 34, w: b.sweepLen, h: 14 })) hurtPlayer();
+        hurtHeroes({ x: x1, y: GROUND - 34, w: b.sweepLen, h: 14 });
       }
       if (b.timer <= 0) { b.sweepLen = 0; b.phase = "walk"; b.timer = 1.8; }
     }
@@ -2578,7 +2786,7 @@ const BOSS_AI = {
         const x1 = b.dir > 0 ? cx + 24 : cx - 24 - b.tendril;
         const rect = b.high ? { x: x1, y: GROUND - 130, w: b.tendril, h: 50 }
                             : { x: x1, y: GROUND - 36, w: b.tendril, h: 14 };
-        if (overlap(player, rect)) hurtPlayer();
+        hurtHeroes(rect);
       }
       if (b.timer <= 0) { b.tendril = 0; b.phase = "stalk"; b.timer = 1.0; }
     } else if (b.phase === "crouch") {
@@ -2636,7 +2844,7 @@ const BOSS_AI = {
       if (b.slashT > 0) {
         b.slashT -= dt;
         const x1 = b.dir > 0 ? cx + 8 : cx - 8 - 110;
-        if (b.inv <= 0 && overlap(player, { x: x1, y: GROUND - 70, w: 110, h: 70 })) hurtPlayer();
+        if (b.inv <= 0) hurtHeroes({ x: x1, y: GROUND - 70, w: 110, h: 70 });
       }
       if (b.timer <= 0) { b.phase = "walk"; b.timer = 2.0; }
     } else {                                       // beam
@@ -2722,7 +2930,7 @@ const BOSS_AI = {
       b.tongue = b.timer > 0.4 ? 0 : 240 * Math.min(1, (0.4 - b.timer) / 0.12);
       if (b.tongue > 0 && b.inv <= 0) {
         const x1 = b.dir > 0 ? cx + 30 : cx - 30 - b.tongue;
-        if (overlap(player, { x: x1, y: GROUND - 36, w: b.tongue, h: 14 })) hurtPlayer();
+        hurtHeroes({ x: x1, y: GROUND - 36, w: b.tongue, h: 14 });
       }
       if (b.timer <= 0) { b.tongue = 0; b.phase = "stalk"; b.timer = 1.2; }
     }
@@ -2752,6 +2960,24 @@ const BOSS_AI = {
   },
 };
 
+// The hero the boss is aiming at: the closest one who is still up.
+function targetHero(b) {
+  const bx = b.x + b.w / 2;
+  let best = null;
+  for (const h of heroes) {
+    if (h.down) continue;
+    if (!best || Math.abs(h.player.x - bx) < Math.abs(best.player.x - bx)) best = h;
+  }
+  return best || heroes[0];
+}
+
+// A boss attack that covers this area hurts every hero standing in it.
+function hurtHeroes(rect) {
+  for (const h of heroes) {
+    if (!h.down && overlap(h.player, rect)) asHero(h, hurtPlayer);
+  }
+}
+
 function updateBoss(dt) {
   if (!boss) return;
   const b = boss;
@@ -2766,21 +2992,31 @@ function updateBoss(dt) {
     if (b.deathT > 1.4) {
       b.arena.done = true;
       if (b.arena.kind === "necro") {              // the prize for beating the Necro Master!
-        bag.sword = 1;
-        selected = HOTBAR.indexOf("sword");
-        showToast("YOU WON THE SWORD OF DOOM!", 5);
-        sparks(player.x + player.w / 2, player.y + 20, 30, ["#a55bff", "#1d1528", "#ffffff"], 320);
+        for (const h of heroes) {                  // the whole team shares the prize
+          asHero(h, () => {
+            bag.sword = 1;
+            selected = HOTBAR.indexOf("sword");
+            showToast("YOU WON THE SWORD OF DOOM!", 5);
+            sparks(player.x + player.w / 2, player.y + 20, 30, ["#a55bff", "#1d1528", "#ffffff"], 320);
+          });
+        }
         sounds.power();
       }
-      checkpoint = { x: b.arena.right + 60, boss: b.arena.index + 1, score, coins: coinCount, bag: { ...bag }, charge };
-      lives = Math.min(maxLives, lives + 1);   // a heart back for beating a boss
+      checkpoint = { x: b.arena.right + 60, boss: b.arena.index + 1, score, coins: coinCount, heroes: {} };
+      for (const h of heroes) {
+        if (h.down) reviveHero(h);               // a downed hero comes back when the boss falls
+        asHero(h, () => {
+          checkpoint.heroes[h.id] = { bag: { ...bag }, charge };
+          lives = Math.min(maxLives, lives + 1);   // a heart back for beating a boss
+        });
+      }
       currentArena = null;
       boss = null;
     }
     return;
   }
   if (b.intro > 0) { b.intro -= dt; return; }
-  if (player.fin) return;        // time stops for the boss during a finisher
+  if (heroes.some((h) => h.player && h.player.fin)) return;   // time stops for the boss during a finisher
   if (b.frozen > 0) {            // stuck in webs: can't move or attack
     b.frozen -= dt;
     updateProjectiles(dt);
@@ -2789,7 +3025,7 @@ function updateBoss(dt) {
 
   let bossDt = dt;               // webbed bosses move at half speed
   if (b.slow > 0) { b.slow -= dt; bossDt = dt * 0.5; }
-  BOSS_AI[b.kind](b, bossDt);
+  asHero(targetHero(b), () => BOSS_AI[b.kind](b, bossDt));   // the boss goes after one hero at a time
   b.x = Math.max(b.arena.left + 10, Math.min(b.x, b.arena.right - b.w - 10));
   updateProjectiles(dt);
 }
@@ -2855,13 +3091,13 @@ function checkBossContact(oldBottom) {
 }
 
 function updateProjectiles(dt) {
-  const p = player;
   const a = currentArena;
   projectiles = projectiles.filter((s) => {
     s.x += s.vx * dt;
     s.y += s.vy * dt;
     if (s.grav) s.vy += 900 * dt;
-    if (s.kind === "shade") {                          // shadows chase you, slowly, then fade
+    if (s.kind === "shade") {                          // shadows chase the nearest hero, slowly, then fade
+      const p = heroes.reduce((best, h) => (h.down ? best : !best || Math.abs(h.player.x - s.x) < Math.abs(best.x - s.x) ? h.player : best), null) || player;
       const tx = p.x + p.w / 2 - s.x, ty = p.y + 20 - s.y, len = Math.hypot(tx, ty) || 1;
       s.vx += ((tx / len) * 150 - s.vx) * Math.min(1, dt * 2);
       s.vy += ((ty / len) * 150 - s.vy) * Math.min(1, dt * 2);
@@ -2890,16 +3126,21 @@ function updateProjectiles(dt) {
     }
     if (!a || s.x < a.left - 60 || s.x > a.right + 60 || s.y < -100 || s.y > GROUND + 40) return false;
 
-    let hit;
-    if (s.kind === "wave") {
-      hit = overlap(p, { x: s.x - s.w / 2, y: s.y, w: s.w, h: s.h });
-    } else {                                          // round shots
-      const nx = Math.max(p.x, Math.min(s.x, p.x + p.w));
-      const ny = Math.max(p.y, Math.min(s.y, p.y + p.h));
-      hit = Math.hypot(s.x - nx, s.y - ny) < s.r;
+    let hit = false;
+    for (const h of heroes) {
+      if (h.down) continue;
+      const p = h.player;
+      let touching;
+      if (s.kind === "wave") {
+        touching = overlap(p, { x: s.x - s.w / 2, y: s.y, w: s.w, h: s.h });
+      } else {                                        // round shots
+        const nx = Math.max(p.x, Math.min(s.x, p.x + p.w));
+        const ny = Math.max(p.y, Math.min(s.y, p.y + p.h));
+        touching = Math.hypot(s.x - nx, s.y - ny) < s.r;
+      }
+      if (touching) { hit = true; asHero(h, hurtPlayer); }
     }
     if (hit) {
-      hurtPlayer();
       if (s.kind === "wave") return true;             // waves keep going
       sparks(s.x, s.y, 6, ["#ffffff", "#ffb347"], 160);
       return false;
@@ -2910,8 +3151,7 @@ function updateProjectiles(dt) {
   for (const bl of blasts) {
     bl.age += dt;
     bl.life -= dt;
-    if (bl.life > 0 && bl.age > 0.08 &&
-        overlap(p, { x: bl.x - bl.r, y: GROUND - (bl.h || 60), w: bl.r * 2, h: bl.h || 60 })) hurtPlayer();
+    if (bl.life > 0 && bl.age > 0.08) hurtHeroes({ x: bl.x - bl.r, y: GROUND - (bl.h || 60), w: bl.r * 2, h: bl.h || 60 });
   }
   blasts = blasts.filter((bl) => bl.life > 0);
 }
@@ -4021,6 +4261,43 @@ function drawHero(p = player) {
   drawChargeAura(p);
 }
 
+// A small name over each hero when there is a team, so everyone can find themselves.
+function drawNameTag(h) {
+  const p = h.player;
+  const x = p.x + p.w / 2, y = p.y - 14;
+  ctx.textAlign = "center";
+  ctx.font = "bold 13px system-ui";
+  const w = ctx.measureText(h.name).width + 12;
+  ctx.fillStyle = "rgba(0,0,0,0.5)";
+  ctx.fillRect(x - w / 2, y - 13, w, 17);
+  ctx.fillStyle = h.color;
+  ctx.fillText(h.name, x, y);
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y + 6); ctx.lineTo(x + 5, y + 6); ctx.lineTo(x, y + 12);
+  ctx.fill();
+}
+
+// The spot where a hero went down. A teammate who stands here for a moment brings them back.
+function drawGrave(h) {
+  const g = h.grave;
+  const u = Math.min(1, h.reviveT / REVIVE_SECONDS);
+  ctx.save();
+  ctx.translate(g.x, g.y);
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = "#cfd4f5";
+  ctx.beginPath(); ctx.roundRect(-11, -34, 22, 34, [11, 11, 2, 2]); ctx.fill();
+  ctx.fillStyle = "#3b4056";
+  ctx.fillRect(-1.5, -26, 3, 14); ctx.fillRect(-6, -22, 12, 3);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = "#7dff9a"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, -17, 22, -Math.PI / 2, -Math.PI / 2 + u * Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  ctx.textAlign = "center";
+  ctx.font = "bold 13px system-ui";
+  ctx.fillStyle = h.color;
+  ctx.fillText(h.name, g.x, g.y - 46 + Math.sin(clock * 3) * 3);
+}
+
 function drawEffects() {
   for (const r of rings) {
     ctx.globalAlpha = Math.max(0, r.life / 0.4);
@@ -4059,12 +4336,32 @@ function drawHud() {
   ctx.textAlign = "right";
   ctx.fillText("Score " + score, WIDTH - 14, 32);
 
-  // A progress bar shows how far you are along the level.
-  const progress = Math.min(1, player.x / POLE_X);
+  // A progress bar shows how far you are along the level (the hero furthest ahead).
+  const ahead = heroes.reduce((m, h) => (h.player ? Math.max(m, h.player.x) : m), 0);
+  const progress = Math.min(1, ahead / POLE_X);
   ctx.fillStyle = "rgba(0,0,0,0.3)";
   ctx.fillRect(WIDTH - 214, 44, 200, 8);
   ctx.fillStyle = "#ffe45e";
   ctx.fillRect(WIDTH - 214, 44, 200 * progress, 8);
+
+  if (heroes.length > 1) {         // the team: each hero's name and hearts
+    ctx.font = "bold 13px system-ui";
+    heroes.forEach((h, i) => {
+      const y = 70 + i * 18;
+      ctx.textAlign = "right";
+      ctx.fillStyle = h.color;
+      const hearts = h.down ? "down" : "♥".repeat(Math.max(0, h.lives));
+      ctx.fillText(h.name.slice(0, 10) + (h === me() ? " (you)" : "") + "  " + hearts, WIDTH - 14, y);
+    });
+  }
+  if (cur.down) {
+    ctx.textAlign = "center";
+    ctx.font = "bold 22px system-ui";
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.fillRect(WIDTH / 2 - 230, 110, 460, 36);
+    ctx.fillStyle = "#ff9aa8";
+    ctx.fillText("You're down! A teammate can revive you at the grave", WIDTH / 2, 135);
+  }
 }
 
 function banner(title, lines, color = "#ffe45e", gap = 32) {
@@ -4090,19 +4387,19 @@ function drawOverlays() {
       "Grab glowing orbs to fill your hotbar with weapons and power-ups.",
       "Stomp bosses from above. Spikes and bosses hurt!",
       "",
-      "Press Enter or Space to choose your hero",
+      isHost() ? "Press Enter or Space to choose your hero" : "Waiting for the host to start...",
     ], "#ffe45e", 27);
   } else if (state === "select") {
     drawSelect();
   } else if (state === "paused") {
-    banner("PAUSED", ["Press P to keep playing"]);
+    banner("PAUSED", [isHost() ? "Press P to keep playing" : "The host paused the game"]);
   } else if (state === "over") {
     banner("OUT OF HEARTS", [
       "You collected " + coinCount + " of " + totalCoins + " coins.",
       "Score: " + score,
       "",
-      "Press Enter to continue from your last boss",
-      "Press N to pick a hero and start over",
+      isHost() ? "Press Enter to continue from your last boss" : "Waiting for the host...",
+      isHost() ? "Press N to pick a hero and start over" : "",
     ], "#ff7a7a");
   } else if (state === "win") {
     banner("YOU DID IT!", [
@@ -4111,7 +4408,7 @@ function drawOverlays() {
       "Hearts left: " + lives,
       "Score: " + score,
       "",
-      "Press Enter to play again",
+      isHost() ? "Press Enter to play again" : "Waiting for the host...",
     ]);
   }
 }
@@ -4120,6 +4417,7 @@ function drawOverlays() {
 // 11. DRAW: paint one whole picture of the game
 // ---------------------------------------------------------------------------
 function draw() {
+  storeHero(cur);                // keep the saved copy of the hero on this screen fresh
   ctx.save();
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   drawBackground();
@@ -4135,9 +4433,16 @@ function draw() {
   drawBossStuff();
   for (const c of coins) drawCoin(c);
   for (const it of items) drawItem(it);
-  for (const a of axes) drawAxeThrown(a);
-  for (const s of shots) drawShot(s);
-  if (player) { drawHero(); drawSwingSlash(player); if (player.fin) drawFinisherFx(player); }
+  for (const h of heroes) {      // everyone's flying axes and shots
+    for (const a of h.axes) drawAxeThrown(a);
+    for (const s of h.shots) drawShot(s);
+  }
+  for (const h of heroes) if (h.down && h.grave) drawGrave(h);
+  for (const h of heroes) {
+    if (!h.player || h.down || state === "title" || state === "select") continue;
+    asHero(h, () => { drawHero(); drawSwingSlash(player); if (player.fin) drawFinisherFx(player); });
+    if (heroes.length > 1) drawNameTag(h);
+  }
   drawEffects();
   ctx.restore();
 
@@ -4149,7 +4454,249 @@ function draw() {
 }
 
 // ---------------------------------------------------------------------------
-// 12. THE GAME LOOP
+// 12. PLAY TOGETHER: keeping several devices in step.
+//
+//    The HOST runs everything above, exactly like a one-player game, just with more
+//    heroes. 20 times a second it packs the game into a "snapshot" (plain numbers and
+//    short lists, to keep it small) and sends it to everyone.
+//
+//    Every other device is a CLIENT. It doesn't run the rules at all: it unpacks each
+//    snapshot into the same names draw() already uses, and sends back which keys its
+//    player is holding. The host treats those like that hero's own keyboard.
+// ---------------------------------------------------------------------------
+const SNAPSHOTS_PER_SECOND = 20;
+const STATES = ["title", "select", "play", "paused", "win", "over"];
+const SNAP_LIMIT = 14000;        // characters; the room refuses anything over about 15,500
+
+// The list of people in the room changed (someone joined or left).
+function setTeam(list) {
+  if (!Array.isArray(list) || list.length === 0) return;
+  storeHero(cur);
+  const before = heroes;
+  const lead = before.filter((h) => h.player && !h.down).reduce((best, h) => (!best || h.player.x > best.player.x ? h : best), null);
+  heroes = list.map((info) => {
+    const existing = before.find((h) => h.id === info.id);
+    if (existing) {
+      existing.name = info.name;
+      existing.color = info.color;
+      return existing;
+    }
+    const h = makeHero(info.id, info.name, info.color);
+    asHero(h, () => {            // a ready-to-play hero (they join the next game, or this one if it's running)
+      maxLives = HEROES[heroId].hearts;
+      lives = maxLives;
+      player = makePlayer(lead ? lead.player.x : checkpoint.x);
+      bag = newBag();
+    });
+    return h;
+  });
+  loadHero(me());
+  if (state === "select" && heroes.every((h) => h.ready)) startGame(false);
+}
+
+// Host: a message from one of the other devices.
+function onMessageFromPlayer(fromId, data) {
+  const h = heroes.find((other) => other.id === fromId);
+  if (!h || !data || typeof data !== "object") return;
+  if (data.t === "k" && typeof data.k === "string" && HERO_KEYS.includes(data.k)) {
+    if (data.d === 1) heroKeyDown(h, data.k);
+    else heroKeyUp(h, data.k);
+  }
+  if (data.t === "release") for (const k in h.keys) heroKeyUp(h, k);
+}
+
+const r1 = (v) => Math.round(v * 10) / 10;
+
+// Copy a value for the snapshot: numbers rounded, no functions, nothing too deep or too long.
+function compact(value, depth = 0) {
+  if (typeof value === "number") return Number.isFinite(value) ? r1(value) : 0;
+  if (typeof value === "string" || typeof value === "boolean" || value === null) return value;
+  if (depth > 3 || typeof value !== "object") return undefined;
+  if (Array.isArray(value)) return value.slice(0, 24).map((v) => compact(v, depth + 1));
+  const out = {};
+  for (const key of Object.keys(value)) {
+    if (key === "arena" || key === "did" || key === "standing") continue;
+    const v = compact(value[key], depth + 1);
+    if (v !== undefined) out[key] = v;
+  }
+  return out;
+}
+
+const PLAYER_FIELDS = ["x", "y", "w", "h", "vx", "face", "onGround", "inv", "slamming", "shield", "boots", "suit", "suitTime",
+  "swing", "fin", "rot", "dashT", "sliding", "finished"];
+
+function heroSnap(h) {
+  const p = h.player;
+  const small = {};
+  for (const key of PLAYER_FIELDS) small[key] = p[key];
+  return {
+    i: h.id, d: h.down ? 1 : 0, rv: r1(h.reviveT), g: h.grave ? [Math.round(h.grave.x), Math.round(h.grave.y)] : 0,
+    hi: h.heroId, ix: h.heroIndex, rd: h.ready ? 1 : 0, L: h.lives, M: h.maxLives, C: Math.round(h.charge * 100) / 100, s: h.selected,
+    bag: HOTBAR.map((k) => (h.bag ? h.bag[k] || 0 : 0)),
+    tt: h.toast && h.toast.time > 0 ? [String(h.toast.text).slice(0, 80), r1(h.toast.time)] : 0,
+    p: compact(small),
+    sh: h.shots.slice(0, 24).map((x) => compact(x)),
+    ax: h.axes.slice(0, 4).map((x) => compact(x)),
+  };
+}
+
+function buildSnapshot() {
+  storeHero(cur);
+  const lo = camera - 120, hi = camera + WIDTH + 120;
+  const dead = [];
+  solids.forEach((o, index) => { if (o.dead && dead.length < 150) dead.push(index); });
+  const snap = {
+    t: "snap", s: STATES.indexOf(state), gen: gen, fx: levelFrom,
+    sc: score, cc: coinCount, tc: totalCoins, pb: poleBonus, cam: Math.round(camera), sk: shake > 0 ? 1 : 0, ff: Math.round(finFlash * 100) / 100,
+    ca: currentArena ? currentArena.index : -1,
+    h: heroes.map(heroSnap),
+    dd: dead,
+    co: coins.filter((c) => c.x > lo && c.x < hi).slice(0, 70).map((c) => [Math.round(c.x), Math.round(c.y)]),
+    it: items.slice(0, 12).map((it) => [HOTBAR.indexOf(it.kind), Math.round(it.x), Math.round(it.y)]),
+    bo: boss ? compact(boss) : 0,
+    pr: projectiles.slice(0, 40).map((x) => compact(x)),
+    bl: blasts.slice(0, 16).map((x) => compact(x)),
+    rg: rings.slice(0, 8).map((r) => [Math.round(r.x), Math.round(r.y), Math.round(r.r), Math.round(r.life * 100) / 100, r.color]),
+    ev: net.events.splice(0),
+  };
+  if (JSON.stringify(snap).length > SNAP_LIMIT) {        // too much going on: drop the decorations first
+    snap.ev = [];
+    snap.rg = [];
+    snap.pr = snap.pr.slice(0, 16);
+  }
+  return snap;
+}
+
+// Client: turn a snapshot back into the names that draw() uses.
+function applySnapshot(m) {
+  const num = (v) => (Number.isFinite(v) ? v : 0);
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  if (!Number.isInteger(m.s) || !STATES[m.s]) return;
+  state = STATES[m.s];
+  if (m.gen !== gen && state !== "title" && state !== "select") {   // a new game started: build the same level
+    gen = num(m.gen);
+    buildLevel(num(m.fx));
+    particles = [];
+    rings = [];
+  }
+  score = num(m.sc);
+  coinCount = num(m.cc);
+  totalCoins = num(m.tc);
+  poleBonus = num(m.pb);
+  netCamera = num(m.cam);
+  shake = m.sk ? 0.1 : 0;
+  finFlash = num(m.ff);
+  currentArena = arenas[m.ca] || null;
+
+  const dead = new Set(list(m.dd));
+  solids.forEach((o, index) => { o.dead = dead.has(index); });
+  coins = list(m.co).map((c) => ({ x: num(c[0]), y: num(c[1]), free: false, vx: 0, vy: 0 }));
+  items = list(m.it).filter((a) => HOTBAR[a[0]]).map((a) => ({ kind: HOTBAR[a[0]], x: num(a[1]), y: num(a[2]), free: false, vx: 0, vy: 0 }));
+  projectiles = list(m.pr).map((x) => obj(x));
+  blasts = list(m.bl).map((x) => obj(x));
+  rings = list(m.rg).map((a) => ({ x: num(a[0]), y: num(a[1]), r: num(a[2]), life: num(a[3]), color: /^#[0-9a-f]{3,8}$/i.test(a[4]) ? a[4] : "#ffffff" }));
+
+  if (m.bo && typeof m.bo === "object") {
+    const old = boss;
+    boss = obj(m.bo);
+    boss.arena = arenas[m.ca] || arenas[0];
+    boss.decoys = list(boss.decoys);
+    boss.tx = num(boss.x);
+    boss.ty = num(boss.y);
+    if (old && old.kind === boss.kind) { boss.x = old.x; boss.y = old.y; }   // glide from where it was drawn
+  } else {
+    boss = null;
+  }
+
+  for (const a of list(m.h)) {
+    const h = obj(a);
+    const hero = heroes.find((o) => o.id === h.i);
+    if (!hero) continue;
+    const p = obj(h.p);
+    const old = hero.player;
+    const mine = hero.player ? hero.player : makePlayer(num(p.x));
+    for (const key of PLAYER_FIELDS) if (key in p) mine[key] = p[key];
+    mine.tx = num(p.x);
+    mine.ty = num(p.y);
+    if (!old || Math.abs(mine.tx - old.x) > 250) { mine.x = mine.tx; mine.y = mine.ty; }
+    else { mine.x = old.x; mine.y = old.y; }
+    if (!(mine.fin && typeof mine.fin === "object")) mine.fin = null;
+    hero.player = mine;
+    hero.heroId = HERO_IDS.includes(h.hi) ? h.hi : "thunder";
+    hero.heroIndex = Math.max(0, Math.min(HERO_IDS.length - 1, num(h.ix)));
+    hero.ready = h.rd === 1;
+    hero.down = h.d === 1;
+    hero.reviveT = num(h.rv);
+    hero.grave = Array.isArray(h.g) ? { x: num(h.g[0]), y: num(h.g[1]) } : null;
+    hero.lives = num(h.L);
+    hero.maxLives = num(h.M);
+    hero.charge = num(h.C);
+    hero.selected = Math.max(0, Math.min(HOTBAR.length - 1, num(h.s)));
+    hero.bag = {};
+    HOTBAR.forEach((k, i) => { hero.bag[k] = num(list(h.bag)[i]); });
+    hero.toast = Array.isArray(h.tt) ? { text: String(h.tt[0]).slice(0, 80), time: num(h.tt[1]) } : null;
+    hero.shots = list(h.sh).map((x) => obj(x));
+    hero.axes = list(h.ax).map((x) => obj(x));
+  }
+  loadHero(me());
+
+  // Replay the host's sounds and sparks here.
+  for (const e of list(m.ev).slice(0, 40)) {
+    if (!Array.isArray(e)) continue;
+    if (e[0] === "s" && SOUND_NAMES.includes(e[1])) sounds[e[1]](num(e[2]));
+    if (e[0] === "k" && Array.isArray(e[4])) {
+      const colors = e[4].filter((c) => typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c)).slice(0, 4);
+      if (colors.length) sparks(num(e[1]), num(e[2]), Math.min(num(e[3]), 16), colors, Math.min(num(e[5]) || 260, 400));
+    }
+  }
+  net.gotSnapshot = true;
+}
+
+// Client: between snapshots, glide everything smoothly toward where the host says it is.
+let netCamera = 0;
+function updateClient(dt) {
+  clock += dt;
+  if (!net.gotSnapshot) return;
+  const ease = Math.min(1, dt * 16);
+  for (const h of heroes) {
+    const p = h.player;
+    if (!p || p.tx === undefined) continue;
+    p.x += (p.tx - p.x) * ease;
+    p.y += (p.ty - p.y) * ease;
+    for (const s of h.shots) if (typeof s.vx === "number" && typeof s.x === "number") s.x += s.vx * dt;
+  }
+  if (boss && boss.tx !== undefined) {
+    boss.x += (boss.tx - boss.x) * ease;
+    boss.y += (boss.ty - boss.y) * ease;
+  }
+  for (const s of projectiles) {
+    if (typeof s.x === "number" && typeof s.vx === "number") s.x += s.vx * dt;
+    if (typeof s.y === "number" && typeof s.vy === "number") s.y += s.vy * dt;
+  }
+  camera += (netCamera - camera) * Math.min(1, dt * 12);
+  if (shake > 0) shake -= dt;
+  updateEffects(dt);
+}
+
+function startTogether() {
+  GameLink.start({
+    onInit(info) {
+      net.myId = info.myId;
+      setTeam(info.players);
+    },
+    onPlayers(list) {
+      setTeam(list);
+    },
+    onMessage(fromId, data) {
+      if (net.role === "host") onMessageFromPlayer(fromId, data);
+      else if (data && data.t === "snap") applySnapshot(data);
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 13. THE GAME LOOP
 // ---------------------------------------------------------------------------
 let lastTime = 0;
 function frame(time) {
@@ -4157,9 +4704,21 @@ function frame(time) {
   const dt = Math.min((time - lastTime) / 1000, 0.033);
   lastTime = time;
   requestAnimationFrame(frame);  // ask for the next frame first, so one error can't stop the game
-  if (state !== "paused" && state !== "title" && state !== "select") update(dt);
-  else clock += dt;
+  if (net.role === "client") {
+    updateClient(dt);
+  } else {
+    if (state !== "paused" && state !== "title" && state !== "select") update(dt);
+    else clock += dt;
+    if (net.role === "host") {
+      net.sendTimer -= dt;
+      if (net.sendTimer <= 0) {
+        net.sendTimer = 1 / SNAPSHOTS_PER_SECOND;
+        GameLink.send(buildSnapshot(), "all");
+      }
+    }
+  }
   draw();
   document.body.dataset.state = state;   // lets the touch controls know which screen we're on
 }
+if (together) startTogether();
 requestAnimationFrame((time) => { lastTime = time; requestAnimationFrame(frame); });
