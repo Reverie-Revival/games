@@ -1,0 +1,30 @@
+# Thunder Hero: a bigger, richer course (plan, nothing built yet)
+
+**Proposed 2026-12-14.** The kids want Thunder Hero to feel like a full platformer (Mario-like, without Mario's special
+parts): more to do in the course, a reason to collect things, every hero's moves mattering, worlds that look like the
+boss you are heading for, and difficulty that climbs. Built in slices so each can be played and approved before the next.
+
+## Slice 1: little enemies, and a purpose for coins and collectibles
+- 3 to 4 small enemy kinds scattered along the course: a walker (stomp it or hit it), a flyer (swoops, needs a ranged
+  hit or a stomp), a shooter (turret that fires on a timer), and a spiky one (can't be stomped, must be hit or dodged).
+  Heroes' own weapons kill them (hammer, shield throw, repulsor, webs, fists).
+- Coins buy something: every 100 coins = an extra heart, and a **shop checkpoint** before each boss where coins buy
+  hearts, a power-up for the hotbar, or a finisher head start.
+- One hidden collectible per stage (three "stars" tucked in secret spots). Collecting them unlocks a bonus (to be agreed).
+
+## Slice 2: each hero's moves matter in the level
+- Web Runner: climbs walls (cling and climb tall brick walls) and slings from anchors; high ledges and secret rooms.
+- Thunder Hero / Iron Spark: flyers reach sky routes (coin trails, high collectibles, shortcuts over pits).
+- Big Smash: smashes cracked walls and heavy blocks. Star Shield: throws to hit far switches and bounce around corners.
+- Gaps and obstacles that **need** a specific hero get a second route for everyone else, so no hero is ever stuck.
+
+## Slice 3: themed worlds and a difficulty ramp
+- The 15 or so bosses are grouped into stages; each stage's sky, ground, background, hazards and small enemies match
+  its boss (city rooftops, lab, castle, toxic swamp, dark dimension and so on). Original designs only: no real
+  characters, logos or trademarks, just the comic-book feel.
+- Difficulty: enemy count, speed and gaps scale up stage by stage; early stages stay easy.
+
+## Notes
+- The level is one long list (`LAYOUT`) of obstacles; slices add entries and new kinds, so existing saves and Play
+  Together keep working. Every new thing must also travel in the Play Together snapshot (size limit about 15,500 chars).
+- Each slice gets tests in `tools/tests/` and goes through `tools/check.sh` like the rest.
