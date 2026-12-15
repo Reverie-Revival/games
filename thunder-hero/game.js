@@ -70,7 +70,7 @@ const SLING_PULL = 700;          // how hard you can steer left and right while 
 //   hearts: how many hearts   speed/jump: 1 = normal   airJumps: extra jumps in the air
 //   dashCD: 1 = normal wait between dashes (smaller = dash more often)
 //   dashSpeed / dashTime: 1 = normal dash (bigger = faster / longer)   shieldCharge: a dash that rams bosses
-//   fly: double-tap Up to fly   sling: hold F to web-sling
+//   fly: double-tap Up to fly   sling: hold F to web-sling   climb: hold toward a wall to cling and climb it
 //   start: extra things in the hotbar at the start   look: the colors used to draw them
 // ---------------------------------------------------------------------------
 const HEROES = {
@@ -98,14 +98,14 @@ const HEROES = {
   },
   web: {
     name: "Web Runner", signature: "Web Shooters", weapon: "web",
-    blurb: ["Hold X to shoot webs.", "Hold F to WEB-SLING", "and swing! Fast, triple", "jump, quick dash."],
+    blurb: ["Hold X to shoot webs.", "Hold F to WEB-SLING.", "Hold toward a wall", "to CLIMB it!"],
     hotbarInfo: "damage " + DAMAGE.web + " and slows the boss  ·  hold X",
-    hearts: 3, speed: 1.15, jump: 1, airJumps: 2, dashCD: 0.6, start: {}, sling: true,
+    hearts: 3, speed: 1.15, jump: 1, airJumps: 2, dashCD: 0.6, start: {}, sling: true, climb: true,
     look: { cape: null, legs: "#1f4fb8", body: "#d12b2b", chest: "web", chestColor: "#4a0c0c", belt: "#1f4fb8", skin: "#f2c9a0", head: "mask", hair: null, wide: 1 },
   },
   smash: {
     name: "Big Smash", signature: "Giant Fists", weapon: "fists",
-    blurb: ["Heavy punches.", "4 hearts, jumps high,", "slam shakes the ground.", "No double jump."],
+    blurb: ["Heavy punches break", "cracked blocks open.", "4 hearts, jumps high,", "slam shakes the ground."],
     hotbarInfo: "damage " + DAMAGE.fists + "  ·  big, slow punch",
     hearts: 4, speed: 0.92, jump: 1.1, airJumps: 0, dashCD: 1, start: {},
     look: { cape: null, legs: "#6b4a2a", body: "#4fae5a", chest: "muscle", chestColor: "#3f9a4a", belt: "#6b4a2a", skin: "#4fae5a", head: "messy", hair: "#1d1d1d", wide: 1.2 },
@@ -161,6 +161,8 @@ const SIZES = {                  // width and height of each kind of thing
   box:    { w: 40, h: 40, hurts: false, solid: true },
   float:  { w: 40, h: 40, hurts: false, solid: true },
   plat:   { w: 100, h: 14, hurts: false, solid: true },   // boss arena platforms
+  wall:   { w: 52, h: 170, hurts: false, solid: true },   // a tall stone wall: Web Runner can climb it
+  crack:  { w: 46, h: 80, hurts: false, solid: true },    // a cracked block: a strong hit breaks it open
 };
 
 const LAYOUT = [
@@ -615,8 +617,65 @@ function buildLevel(fromX) {
     (size.solid ? solids : hazards).push(thing);
   }
   totalCoins = coinTotal + boxCount * BOX_COINS + arenas.length * BOSS_COINS;
+  placeFeatures(fromX);
   placeEnemies(fromX);
   placeGems(fromX);
+}
+
+// Special spots along the course that reward each hero's moves. A feature that something is in the way of is
+// simply skipped (never moved), so every device builds the same course.
+//   tower: stairs up to a tall wall, and a high ledge with coins (Web Runner climbs; flyers and web-slingers fly up)
+//   sky:   a ledge high above the path (flying, slinging, or a friend's head plus a double jump)
+//   cracks: cracked blocks that hold coins and a power-up (Big Smash punches them open; anyone's strong hits work)
+function placeFeatures(fromX) {
+  const rand = seededRandom(31415);
+  arenas.forEach((arena, stage) => {            // one feature in each stage, in the stretch before its boss
+    const start = stage === 0 ? 1200 : arenas[stage - 1].right + 300;
+    const end = arena.left - 500;
+    const planned = start + (end - start) * (0.2 + 0.5 * rand());
+    const roll = rand();
+    if (end - start < 700) return;
+    // The course is busy: try this stage's feature, then the other kinds, in the first clear stretch of ground
+    // (nearest the planned spot first).
+    const spots = [];
+    for (let at = start + 200; at <= end - 320; at += 40) spots.push(at);
+    spots.sort((p, q) => Math.abs(p - planned) - Math.abs(q - planned));
+    let type = -1, x = 0;
+    for (let k = 0; k < 3 && type < 0; k++) {
+      const t = (stage + k) % 3, width = t === 0 ? 280 : t === 1 ? 230 : 160;
+      for (const at of spots) {
+        const zone = { x: (t === 0 ? at - 200 : at) - 20, y: GROUND - 60, w: width + 40, h: 60 };
+        // A tower may replace a rock, barrel, tree or spikes that is in its way (boxes hold coins: leave those).
+        const stuck = (o) => !o.dead && o.y + o.h >= GROUND - 1 && overlap(zone, o);
+        if (!solids.some((o) => stuck(o) && (t !== 0 || o.kind === "box")) && (t === 0 || !hazards.some((o) => overlap(zone, o)))) {
+          if (t === 0) {
+            solids = solids.filter((o) => !stuck(o));
+            hazards = hazards.filter((o) => !overlap(zone, o));
+          }
+          type = t; x = at; break;
+        }
+      }
+    }
+    if (type < 0 || x < fromX) return;
+    if (type === 0) {                                              // the tower
+      solids.push({ kind: "rock", x: x - 190, y: GROUND - SIZES.rock.h, w: SIZES.rock.w, h: SIZES.rock.h, hurts: false });
+      solids.push({ kind: "plat", x: x - 125, y: GROUND - 85, w: 100, h: 14, hurts: false });
+      solids.push({ kind: "wall", x, y: GROUND - SIZES.wall.h, w: SIZES.wall.w, h: SIZES.wall.h, hurts: false });
+      solids.push({ kind: "plat", x: x + 70, y: GROUND - 285, w: 170, h: 14, hurts: false });
+      for (let i = 0; i < 7; i++) coins.push({ x: x + 90 + i * 24, y: GROUND - 285 - 24, free: false, vx: 0, vy: 0 });
+      if (roll > 0.5) items.push({ kind: "heart", x: x + 155, y: GROUND - 330, free: false, vx: 0, vy: 0 });
+      totalCoins += 7;
+    } else if (type === 1) {                                       // a ledge in the sky
+      solids.push({ kind: "plat", x, y: GROUND - 235, w: 150, h: 14, hurts: false });
+      for (let i = 0; i < 6; i++) coins.push({ x: x + 22 + i * 21, y: GROUND - 235 - 24, free: false, vx: 0, vy: 0 });
+      if (roll > 0.4) items.push({ kind: ["shield", "boots", "spear", "heart"][Math.floor(roll * 4) % 4], x: x + 75, y: GROUND - 285, free: false, vx: 0, vy: 0 });
+      totalCoins += 6;
+    } else {                                                       // cracked blocks
+      solids.push({ kind: "crack", x, y: GROUND - SIZES.crack.h, w: SIZES.crack.w, h: SIZES.crack.h, hurts: false });
+      if (roll > 0.5) solids.push({ kind: "crack", x: x + 70, y: GROUND - SIZES.crack.h, w: SIZES.crack.w, h: SIZES.crack.h, hurts: false });
+      totalCoins += roll > 0.5 ? 20 : 10;
+    }
+  });
 }
 
 // A small random-number maker that gives the same numbers every time, so every device builds the same level.
@@ -748,6 +807,7 @@ function makePlayer(x) {
     slamming: false,
     shield: false, boots: 0,     // power-ups that are running right now
     dashT: 0, dashCD: 0, dashDir: 1, sinceDash: 9, dashHit: false,
+    cling: 0,                                    // clinging to a wall (Web Runner): -1 left, 1 right, 0 not
     flying: false, fuel: FLY_SECONDS, tapT: 9,   // flying (Thunder Hero, Iron Spark): fuel left, time since last jump tap
     web: null, webCD: 0,                         // web-slinging (Web Runner): the web's anchor {ax, ay, len}
     dx: 0, rideOn: null,                         // how far I moved this frame; the hero I'm standing on, if any
@@ -787,9 +847,40 @@ function hitEnemies(rect, dmg) {
     damageEnemy(e, dmg);
     hit = true;
   }
+  if (dmg >= 2) {                                // a strong hit breaks a cracked block open
+    for (const c of solids) if (c.kind === "crack" && !c.dead && overlap(rect, c)) { breakCrack(c); hit = true; }
+  }
   const before = enemyShots.length;
   enemyShots = enemyShots.filter((z) => !overlap(rect, { x: z.x - 7, y: z.y - 7, w: 14, h: 14 }));   // swat zaps away
   return hit || enemyShots.length < before;
+}
+
+// A cracked block bursts into coins, and always holds a power-up.
+function breakCrack(c) {
+  if (c.dead) return;
+  c.dead = true;
+  const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+  for (let i = 0; i < 10; i++) {
+    coins.push({ x: cx, y: cy, free: true, vx: (Math.random() - 0.5) * 360, vy: -300 - Math.random() * 260 });
+  }
+  const kinds = ["heart", "shield", "boots", "spear", "blaster"];
+  items.push({ kind: kinds[Math.floor(Math.random() * kinds.length)], x: cx, y: cy, free: true, vx: (Math.random() - 0.5) * 100, vy: -420 });
+  sparks(cx, cy, 20, ["#b8b2a6", "#ffffff", "#ffd36b"], 280);
+  rings.push({ x: cx, y: cy, r: 12, life: 0.4, color: "#ffe45e" });
+  shake = 0.25;
+  sounds.smash();
+}
+
+// The solid thing right beside the hero in this direction (a wall to cling to), if any.
+function wallBeside(dir) {
+  if (!dir) return null;
+  const p = player;
+  const probe = { x: dir > 0 ? p.x + p.w : p.x - 4, y: p.y + 4, w: 4, h: p.h - 8 };
+  for (const o of solids) {
+    if (o.dead || o.h < 30 || o.kind === "plat") continue;
+    if (overlap(probe, o)) return o;
+  }
+  return null;
 }
 
 function damageEnemy(e, dmg) {
@@ -1205,7 +1296,28 @@ function updatePlayer(dt) {
   }
 
   // --- Fall (or rise), then land on things ---
-  if (p.flying) {                // flying: Up climbs, Down dives, otherwise hover
+  const wall = HEROES[heroId].climb && !p.flying && !p.web && p.knockTime <= 0 && p.dashT <= 0 ? wallBeside(direction) : null;
+  const upKey = keys["arrowup"] || keys["w"], downKey = keys["arrowdown"] || keys["s"];
+  if (wall && (!p.onGround || upKey)) {          // Web Runner: hold toward a wall to cling, Up/Down to climb
+    if (jumpPressed) {                           // jump to kick off the wall
+      p.cling = 0; p.vx = -direction * 340; p.vy = -600; p.face = -direction;
+      p.knockTime = 0.15; p.knockSpeed = p.vx;        // a short push away, even if you keep holding toward the wall
+      p.airJumps = Math.max(p.airJumps, 1); p.onGround = false; jumpPressed = false; p.jumpBuffer = 0;
+      sounds.jump();
+    } else {
+      p.cling = direction; p.face = direction; p.slamming = false; p.airJumps = Math.max(p.airJumps, 1);
+      p.vx = 0;
+      p.vy += (((downKey ? 1 : 0) - (upKey ? 1 : 0)) * 150 - p.vy) * Math.min(1, dt * 12);
+      if (upKey && p.y + p.h <= wall.y + 14) {   // reached the top: pull up onto it
+        p.y = wall.y - p.h;
+        p.x = direction > 0 ? wall.x + 3 : wall.x + wall.w - p.w - 3;
+        p.vy = 0; p.cling = 0; p.onGround = true; p.standing = wall;
+      }
+    }
+  } else p.cling = 0;
+  if (p.cling) {
+    // clinging: no gravity (the speed was set above)
+  } else if (p.flying) {                // flying: Up climbs, Down dives, otherwise hover
     const up = keys["arrowup"] || keys[" "] || keys["w"] ? 1 : 0;
     const down = keys["arrowdown"] || keys["s"] ? 1 : 0;
     p.vy += ((down - up) * FLY_SPEED - p.vy) * Math.min(1, dt * 10);
@@ -1391,6 +1503,9 @@ function land(s) {
     if (HEROES[heroId].weapon === "fists") {     // Big Smash: the slam shakes the ground and hurts a nearby boss
       strikeBoss({ x: p.x + p.w / 2 - 130, y: p.y + p.h - 50, w: 260, h: 50 }, DAMAGE.quake, 0.7);
       rings.push({ x: p.x + p.w / 2, y: p.y + p.h, r: 30, life: 0.5, color: "#8dff7a" });
+      for (const c of solids) {                  // the quake cracks open nearby blocks
+        if (c.kind === "crack" && !c.dead && Math.abs(c.x + c.w / 2 - (p.x + p.w / 2)) < 150 && Math.abs(c.y + c.h - (p.y + p.h)) < 6) breakCrack(c);
+      }
     }
     // The shockwave also smashes boxes right next to you.
     for (const b of solids) {
@@ -2142,6 +2257,7 @@ function drawSignature(weapon, slamming) {
     if (axes.some((a) => a.kind === "shield")) return;   // the shield is out flying
     ctx.save(); ctx.translate(12, 0); drawRoundShield(15); ctx.restore();
   } else if (weapon === "repulsor") {                    // armored gauntlet with a glowing palm
+    if (ironArtReady()) return;                          // Iron Spark's picture already has his own arm
     ctx.fillStyle = "#c9382f"; ctx.fillRect(0, -5, 15, 10);
     ctx.fillStyle = "#ffd23f"; ctx.fillRect(11, -6, 4, 12);
     ctx.fillStyle = "rgba(127, 227, 255, 0.45)";
@@ -2302,15 +2418,17 @@ function drawSelect() {
     ctx.stroke();
 
     // a little preview of the hero (the same drawing code the game uses)
-    heroId = id;
-    const dummy = { x: -13, y: -44, w: 26, h: 44, face: 1, vx: 0, vy: 0, onGround: true, inv: 0,
-                    swing: null, slamming: false, boots: 0, suit: 0, shield: false, preview: true };
-    ctx.save();
-    ctx.translate(x + cw / 2, y + 138 + (sel ? Math.sin(clock * 4) * 3 : 0));
-    ctx.scale(2.3, 2.3);
-    drawHero(dummy);
-    ctx.restore();
-    heroId = saved;
+    if (!(id === "iron" && drawIronPick(x, y, cw, sel))) {
+      heroId = id;
+      const dummy = { x: -13, y: -44, w: 26, h: 44, face: 1, vx: 0, vy: 0, onGround: true, inv: 0,
+                      swing: null, slamming: false, boots: 0, suit: 0, shield: false, preview: true };
+      ctx.save();
+      ctx.translate(x + cw / 2, y + 138 + (sel ? Math.sin(clock * 4) * 3 : 0));
+      ctx.scale(2.3, 2.3);
+      drawHero(dummy);
+      ctx.restore();
+      heroId = saved;
+    }
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 16px system-ui";
@@ -4280,6 +4398,35 @@ function drawPuddle(bl) {
   ctx.globalAlpha = 1;
 }
 
+function drawWall(s) {                 // a tall brick wall (Web Runner can climb it)
+  ctx.fillStyle = "#7d6f66";
+  ctx.fillRect(s.x, s.y, s.w, s.h);
+  ctx.strokeStyle = "#5a4e47";
+  ctx.lineWidth = 2;
+  for (let y = s.y + 18, row = 0; y < s.y + s.h; y += 18, row++) {
+    ctx.beginPath(); ctx.moveTo(s.x, y); ctx.lineTo(s.x + s.w, y); ctx.stroke();
+    for (let x = s.x + (row % 2 ? 13 : 26); x < s.x + s.w; x += 26) { ctx.beginPath(); ctx.moveTo(x, y - 18); ctx.lineTo(x, y); ctx.stroke(); }
+  }
+  ctx.fillStyle = "#9b8c82";
+  ctx.fillRect(s.x - 3, s.y - 5, s.w + 6, 8);
+  ctx.fillStyle = "#4a8f3a";                                              // ivy: a hint to climb
+  ctx.fillRect(s.x + 6, s.y + 8, 5, s.h - 30); ctx.fillRect(s.x + s.w - 12, s.y + 30, 5, s.h - 50);
+}
+function drawCrack(s) {                // a cracked stone block: hit it hard!
+  ctx.fillStyle = "#a8a39a";
+  ctx.fillRect(s.x, s.y, s.w, s.h);
+  ctx.fillStyle = "#c4bfb5";
+  ctx.fillRect(s.x, s.y, s.w, 6);
+  ctx.strokeStyle = "#3d3a35";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(s.x + s.w * 0.5, s.y); ctx.lineTo(s.x + s.w * 0.4, s.y + s.h * 0.3); ctx.lineTo(s.x + s.w * 0.62, s.y + s.h * 0.5);
+  ctx.lineTo(s.x + s.w * 0.45, s.y + s.h * 0.75); ctx.lineTo(s.x + s.w * 0.55, s.y + s.h);
+  ctx.moveTo(s.x + s.w * 0.4, s.y + s.h * 0.3); ctx.lineTo(s.x + 4, s.y + s.h * 0.4);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,228,94,0.55)";                                // a glint of treasure inside
+  ctx.fillRect(s.x + s.w * 0.62, s.y + s.h * 0.45 + Math.sin(clock * 4) * 2, 4, 4);
+}
 function drawPlat(s) {
   ctx.fillStyle = "#6b6f7a";
   ctx.fillRect(s.x, s.y, s.w, s.h);
@@ -4367,6 +4514,8 @@ function drawThings() {
     else if (s.kind === "barrel") drawBarrel(s);
     else if (s.kind === "tree") drawTreeTrunk(s);
     else if (s.kind === "plat") drawPlat(s);
+    else if (s.kind === "wall") drawWall(s);
+    else if (s.kind === "crack") drawCrack(s);
     else drawBox(s);
   }
 }
@@ -4719,19 +4868,44 @@ function drawGem(g) {
   ctx.restore();
 }
 
-// Iron Spark's picture: a 3D model made in Blender, saved as two pictures (standing and firing).
-// Until the pictures finish loading, the old drawn body is used, so nothing ever goes missing.
-const IRON_ART = { idle: null, fire: null };
+// Iron Spark's pictures: a 3D model made in Blender, rendered from many poses (see the art notes in docs/).
+// Names: stand, walk0-5, jump, fly (each also with "fire" = palm out), front (pick screen), face (close-up).
+// Until a picture has loaded, the old drawn body is used, so nothing ever goes missing.
+const IRON_NAMES = ["stand", "standfire", "jump", "jumpfire", "fly", "flyfire", "front", "face"];
+for (let i = 0; i < 6; i++) IRON_NAMES.push("walk" + i, "walkfire" + i);
+const IRON_ART = {};
 if (typeof Image !== "undefined") {          // (the terminal test runs have no pictures)
-  IRON_ART.idle = new Image(); IRON_ART.idle.src = "art/iron-spark-idle.png";
-  IRON_ART.fire = new Image(); IRON_ART.fire.src = "art/iron-spark-fire.png";
+  for (const n of IRON_NAMES) { IRON_ART[n] = new Image(); IRON_ART[n].src = "art/iron-spark/" + n + ".png"; }
 }
+function ironImg(n) { const i = IRON_ART[n]; return i && i.complete && i.naturalWidth ? i : null; }
+function ironArtReady() { return !!ironImg("stand"); }
+const IRON_SCALE = 0.25;                     // pictures are 240x280; drawn 60x70 game pixels (a bit bigger than before)
+
 function drawIronArt(p) {
-  const img = p.rCD > 0 && !p.preview ? IRON_ART.fire : IRON_ART.idle;
-  if (!img || !img.complete || !img.naturalWidth) return false;
-  const k = 62 / 280;                       // picture is 180x280; draw it about 62 game pixels tall
-  const bob = p.onGround && Math.abs(p.vx) > 40 ? Math.abs(Math.sin(clock * 16)) * -2 : 0;   // little run bounce
-  ctx.drawImage(img, -88 * k, -14.5 + bob, 180 * k, 280 * k);
+  let n;
+  const fire = p.rCD > 0 && !p.preview ? "fire" : "";
+  if (p.flying) n = "fly" + fire;
+  else if (!p.onGround) n = "jump" + fire;
+  else if (Math.abs(p.vx) > 40) n = "walk" + (Math.floor(clock * 16 / (Math.PI * 2) * 6) % 6) + fire;
+  else n = "stand" + fire;
+  const img = ironImg(n);
+  if (!img) return false;
+  const k = IRON_SCALE;
+  const footY = p.flying ? -11.4 : -22.3;    // where the picture's top edge sits so feet land on the ground
+  ctx.drawImage(img, -120 * k, footY, 240 * k, 280 * k);
+  return true;
+}
+
+// The pick-screen card: the full front view, and a close-up of the face when this card is chosen.
+function drawIronPick(x, y, cw, sel) {
+  const img = ironImg(sel ? "face" : "front");
+  if (!img) return false;
+  if (sel) {
+    const bob = Math.sin(clock * 4) * 3;
+    ctx.drawImage(img, x + cw / 2 - 66, y + 14 + bob, 132, 132);
+  } else {
+    ctx.drawImage(img, x + cw / 2 - 60, y + 8, 120, 140);
+  }
   return true;
 }
 
@@ -4769,7 +4943,7 @@ function drawHero(p = player) {
     ctx.translate(6, 20);
     ctx.rotate(-0.9 + (moving ? Math.sin(clock * 16) * 0.2 : 0));
   }
-  if (!(ironArt && HOTBAR[selected] === "hammer" && !p.swing && !p.slamming && !p.fin)) drawHeld(p);   // the hammer, or whatever weapon is selected (Iron Spark's picture already has his hands)
+  drawHeld(p);                            // the hammer, or whatever weapon is selected
   ctx.restore();
 
   ctx.restore();
@@ -5074,7 +5248,7 @@ function compact(value, depth = 0) {
 }
 
 const PLAYER_FIELDS = ["x", "y", "w", "h", "vx", "face", "onGround", "inv", "slamming", "shield", "boots", "suit", "suitTime",
-  "swing", "fin", "rot", "dashT", "sliding", "finished", "flying", "fuel", "web"];
+  "swing", "fin", "rot", "dashT", "sliding", "finished", "flying", "fuel", "web", "cling"];
 
 function heroSnap(h) {
   const p = h.player;

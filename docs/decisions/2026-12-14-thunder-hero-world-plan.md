@@ -12,7 +12,7 @@ boss you are heading for, and difficulty that climbs. Built in slices so each ca
   hearts, a power-up for the hotbar, or a finisher head start.
 - One hidden collectible per stage (three "stars" tucked in secret spots). Collecting them unlocks a bonus (to be agreed).
 
-## Slice 2: each hero's moves matter in the level
+## Slice 2: each hero's moves matter in the level  (BUILT 2026-12-14, awaiting playtest; shield switches left for later)
 - Web Runner: climbs walls (cling and climb tall brick walls) and slings from anchors; high ledges and secret rooms.
 - Thunder Hero / Iron Spark: flyers reach sky routes (coin trails, high collectibles, shortcuts over pits).
 - Big Smash: smashes cracked walls and heavy blocks. Star Shield: throws to hit far switches and bounce around corners.
@@ -36,3 +36,11 @@ boss you are heading for, and difficulty that climbs. Built in slices so each ca
 - 100 coins = a heart container for the whole team (max 6, kept when you continue). The shop idea was left out for now.
 - 13 hidden gems (one per stage) on a small platform above the path; HUD shows gems found; end screens list them.
 - Tests: `tools/tests/thunder-hero-enemies.js` (check.sh step 9).
+
+## What slice 2 became
+- One feature in each stage (`placeFeatures`): a **tower** (stairs up to a 170-tall wall, with a high ledge of coins and
+  sometimes a heart), a **sky ledge** (coins and a power-up, reached by flying, web-slinging, or a friend's head plus a
+  double jump), or **cracked blocks** (coins and a power-up inside; any hit of 2+ damage breaks them: Big Smash's punches,
+  the hammer's 3-hit finisher, the shield, axe and spear; Big Smash's slam also cracks nearby blocks).
+- **Web Runner climbs walls:** hold toward a wall, Up and Down to climb, Jump to kick off, Up at the top to pull up.
+- Everyone can still get over every wall by the stairs. Not built: Star Shield switches. Tests: `thunder-hero-course.js`.

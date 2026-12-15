@@ -11,6 +11,7 @@
 # 6. Plays Thunder Hero in the terminal, alone and as a team of 3 (host plus a second device).
 # 8. Tests Thunder Hero's flying, web-slinging, dash and teammate-stacking moves.
 # 9. Tests Thunder Hero's little enemies, gems and coin bonus.
+# 11. Tests Thunder Hero's climbable walls, cracked blocks and high ledges.
 # Uses macOS's built-in JavaScript engine (jsc), so nothing needs installing.
 cd "$(dirname "$0")/.." || exit 1
 JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc
@@ -84,6 +85,11 @@ echo "10. Hero Brawl test run (menus, every arena and difficulty, orbs, lives, f
 result=$("$JSC" tools/tests/brawl.js -- "$PWD" 2>&1)
 echo "$result" | sed 's/^/   /'
 echo "$result" | grep -q -E "FAIL|Exception|Error" && say_problem "Hero Brawl test run failed"
+
+echo "11. Thunder Hero course (climbable walls, cracked blocks, high ledges)"
+result=$("$JSC" tools/tests/thunder-hero-course.js -- "$PWD" 2>&1)
+echo "$result" | sed 's/^/   /'
+echo "$result" | grep -q -E "FAIL|Exception|Error" && say_problem "Thunder Hero course test failed"
 
 echo
 if [ "$problems" -eq 0 ]; then echo "All checks passed."; else echo "$problems problem(s) found."; exit 1; fi
