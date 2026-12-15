@@ -2260,7 +2260,7 @@ function drawSignature(weapon, slamming) {
     if (axes.some((a) => a.kind === "shield")) return;   // the shield is out flying
     ctx.save(); ctx.translate(12, 0); drawRoundShield(15); ctx.restore();
   } else if (weapon === "repulsor") {                    // armored gauntlet with a glowing palm
-    if (ironArtReady()) return;                          // Iron Spark's picture already has his own arm
+    if (artReady(heroId)) return;                         // the hero's picture already has its own arm
     ctx.fillStyle = "#c9382f"; ctx.fillRect(0, -5, 15, 10);
     ctx.fillStyle = "#ffd23f"; ctx.fillRect(11, -6, 4, 12);
     ctx.fillStyle = "rgba(127, 227, 255, 0.45)";
@@ -2421,7 +2421,7 @@ function drawSelect() {
     ctx.stroke();
 
     // a little preview of the hero (the same drawing code the game uses)
-    if (!(id === "iron" && drawIronPick(x, y, cw, sel))) {
+    if (!(ART_HEROES[id] && drawHeroPick(id, x, y, cw, sel))) {
       heroId = id;
       const dummy = { x: -13, y: -44, w: 26, h: 44, face: 1, vx: 0, vy: 0, onGround: true, inv: 0,
                       swing: null, slamming: false, boots: 0, suit: 0, shield: false, preview: true };
@@ -5045,37 +5045,46 @@ function drawGem(g) {
   ctx.restore();
 }
 
-// Iron Spark's pictures: a 3D model made in Blender, rendered from many poses (see the art notes in docs/).
-// Names: stand, walk0-5, jump, fly (each also with "fire" = palm out), front (pick screen), face (close-up).
-// Until a picture has loaded, the old drawn body is used, so nothing ever goes missing.
-const IRON_NAMES = ["stand", "standfire", "jump", "jumpfire", "fly", "flyfire", "front", "face"];
-for (let i = 0; i < 6; i++) IRON_NAMES.push("walk" + i, "walkfire" + i);
-const IRON_ART = {};
-if (typeof Image !== "undefined") {          // (the terminal test runs have no pictures)
-  for (const n of IRON_NAMES) { IRON_ART[n] = new Image(); IRON_ART[n].src = "art/iron-spark/" + n + ".png"; }
+// HERO PICTURES: each hero can have a set of pictures made in Blender (3D model rendered from many poses).
+// Names: stand, walk0-5, jump, fly (each also with "fire" = arm out), front (pick screen), face (close-up).
+// A hero listed here uses its pictures; heroes not listed (or pictures not loaded yet) use the drawn body,
+// so nothing ever goes missing. To add a hero: render the pictures into art/<id>/ and add the id below.
+const ART_HEROES = { iron: true, thunder: true };     // value: does this hero have fly pictures?
+const ART_SCALE = 0.25;                      // pictures are 240x280; drawn 60x70 game pixels
+const ART = {};
+function artNames(id) {
+  const n = ["stand", "standfire", "jump", "jumpfire", "front", "face"];
+  if (ART_HEROES[id]) n.push("fly", "flyfire");
+  for (let i = 0; i < 6; i++) n.push("walk" + i, "walkfire" + i);
+  return n;
 }
-function ironImg(n) { const i = IRON_ART[n]; return i && i.complete && i.naturalWidth ? i : null; }
-function ironArtReady() { return !!ironImg("stand"); }
-const IRON_SCALE = 0.25;                     // pictures are 240x280; drawn 60x70 game pixels (a bit bigger than before)
+if (typeof Image !== "undefined") {          // (the terminal test runs have no pictures)
+  for (const id in ART_HEROES) {
+    ART[id] = {};
+    for (const n of artNames(id)) { ART[id][n] = new Image(); ART[id][n].src = "art/" + id + "/" + n + ".png"; }
+  }
+}
+function artImg(id, n) { const i = ART[id] && ART[id][n]; return i && i.complete && i.naturalWidth ? i : null; }
+function artReady(id) { return !!artImg(id, "stand"); }
 
-function drawIronArt(p) {
+function drawHeroArt(p) {
   let n;
-  const fire = p.rCD > 0 && !p.preview ? "fire" : "";
-  if (p.flying) n = "fly" + fire;
+  const fire = (p.rCD > 0 || p.swing || p.atkCD > 0.1) && !p.preview ? "fire" : "";
+  if (p.flying && ART_HEROES[heroId]) n = "fly" + fire;
   else if (!p.onGround) n = "jump" + fire;
   else if (Math.abs(p.vx) > 40) n = "walk" + (Math.floor(clock * 16 / (Math.PI * 2) * 6) % 6) + fire;
   else n = "stand" + fire;
-  const img = ironImg(n);
+  const img = artImg(heroId, n);
   if (!img) return false;
-  const k = IRON_SCALE;
-  const footY = p.flying ? -11.4 : -22.3;    // where the picture's top edge sits so feet land on the ground
-  ctx.drawImage(img, -120 * k, footY, 240 * k, 280 * k);
+  const k = ART_SCALE;
+  const top = p.flying ? -11.4 : -22.3;      // where the picture's top edge sits so the feet land on the ground
+  ctx.drawImage(img, -120 * k, top, 240 * k, 280 * k);
   return true;
 }
 
 // The pick-screen card: the full front view, and a close-up of the face when this card is chosen.
-function drawIronPick(x, y, cw, sel) {
-  const img = ironImg(sel ? "face" : "front");
+function drawHeroPick(id, x, y, cw, sel) {
+  const img = artImg(id, sel ? "face" : "front");
   if (!img) return false;
   if (sel) {
     const bob = Math.sin(clock * 4) * 3;
@@ -5101,8 +5110,8 @@ function drawHero(p = player) {
   if (p.rot) { ctx.translate(0, 22); ctx.rotate(p.rot); ctx.translate(0, -22); }   // flips and spins
 
   if (p.fin && p.fin.type === "barrage") drawFinisherGear(p);   // Iron Spark's rails unfold
-  const ironArt = heroId === "iron" && drawIronArt(p);
-  if (!ironArt) drawHeroBody(p, HEROES[heroId].look, moving, step);
+  const hasArt = !!ART_HEROES[heroId] && drawHeroArt(p);
+  if (!hasArt) drawHeroBody(p, HEROES[heroId].look, moving, step);
 
   // Hammer: held up high while slamming, otherwise held out in front.
   ctx.save();
