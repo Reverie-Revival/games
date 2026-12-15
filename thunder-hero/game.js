@@ -5049,7 +5049,7 @@ function drawGem(g) {
 // Names: stand, walk0-5, jump, fly (each also with "fire" = arm out), front (pick screen), face (close-up).
 // A hero listed here uses its pictures; heroes not listed (or pictures not loaded yet) use the drawn body,
 // so nothing ever goes missing. To add a hero: render the pictures into art/<id>/ and add the id below.
-const ART_HEROES = { iron: true, thunder: true, star: false, web: false };   // value: does this hero have fly pictures?
+const ART_HEROES = { iron: true, thunder: true, star: false, web: false, smash: false };   // value: does this hero have fly pictures?
 const ART_SCALE = 0.25;                      // pictures are 240x280; drawn 60x70 game pixels
 const ART = {};
 function artNames(id) {
