@@ -4,6 +4,7 @@
 # 1. Syntax-checks every JavaScript file (the frozen PeerJS copy is skipped).
 # 2. Confirms the PeerJS copy is unchanged.
 # 3. Makes sure every game has its files, a homepage cabinet and screenshots.
+# 3c. Makes sure every page's script and style ?v= tags match the files (tools/stamp-versions.sh fixes them).
 # 4. Looks for personal details that must never go in this public repo.
 # 5. Plays Gloop Patrol in the terminal, alone and as a team of 4.
 # 6. Plays Thunder Hero in the terminal, alone and as a team of 3 (host plus a second device).
@@ -39,6 +40,10 @@ echo "3b. App icons are saved in git (a .gitignore slip once left them out)"
 for f in icons/apple-touch-icon.png icons/icon-192.png icons/icon-512.png icons/favicon-32.png manifest.webmanifest; do
   git ls-files --error-unmatch "$f" >/dev/null 2>&1 || git diff --cached --name-only | grep -qx "$f" || say_problem "$f is not in git"
 done
+echo "   done"
+
+echo "3c. Every page's file versions are stamped (so iPads get new files right after a push)"
+tools/stamp-versions.sh --check || say_problem "file versions are out of date: run tools/stamp-versions.sh, then commit"
 echo "   done"
 
 echo "4. No personal details in files git will publish"

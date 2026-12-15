@@ -30,8 +30,8 @@ or local servers unless the owner asks. Open the game in the owner's own browser
 
 ## Git
 - Commit finished work to `main` locally with a clear message.
-- **Pushing `main` publishes the live site:** push only when the owner says so. Run `tools/check.sh` first (and a
-  code review for bigger changes), then check the live site. Never force-push. Never push the local branch `local-history-backup`.
+- **Pushing `main` publishes the live site:** push only when the owner says so. Run `tools/stamp-versions.sh` and `tools/check.sh` first (the stamp is what
+  makes new files reach the iPads), and a code review for bigger changes), then check the live site. Never force-push. Never push the local branch `local-history-backup`.
 
 ## Security hard rules (no session waives these)
 - No secret values in any file, command, log, commit or reply.

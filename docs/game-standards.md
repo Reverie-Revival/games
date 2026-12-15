@@ -24,8 +24,11 @@ thumbs/<game-name>/   1, 2 or 4 screenshots (1.jpg ...) for the homepage cabinet
 ```
 
 - Plain HTML, CSS and JavaScript. No build step, no frameworks, no packages.
-- Shared code lives in `shared/`. Load it with a version number (`../shared/touch-controls.js?v=2`) and bump the number
-  when that file changes, so iPads don't keep an old copy.
+- Shared code lives in `shared/`. Every `<script src>` and stylesheet in a page carries a `?v=` tag that
+  `tools/stamp-versions.sh` fills in from the file's contents. After editing any script or style file, run it (and
+  commit the result): `tools/check.sh` fails if it was skipped. That is what makes a push reach the iPads: the page
+  asks for a new address, and `shared/app-update.js` (in every page) reloads the Home Screen app once when it sees one.
+  A new page just needs `src="x.js"` written plainly; the script adds the tag.
 - Anything from outside (a library, an image, a sound, a font) needs a named yes before it's downloaded, and a review
   like the one in `shared/vendor/peerjs/README.md`. It goes in `shared/vendor/<name>/` with its license, unchanged.
 
