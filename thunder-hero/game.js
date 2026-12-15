@@ -35,6 +35,7 @@ const DAMAGE = {
   sword: 4,                      // the Sword of Doom's slash (hits hardest of all)
   doomWave: 2,                   // the dark wave the Sword of Doom sends out
   shield: 2,                     // Star Shield's throw (it can hit twice)
+  shieldCharge: 1,               // Star Shield's dash: ram a boss with the shield up
   fists: 2,                      // Big Smash's punch
   quake: 1,                      // Big Smash's slam shakes the ground and hurts a nearby boss
   web: 0.5,                      // Web Runner's webs (they also slow the boss down)
@@ -53,40 +54,53 @@ const DASH_SPEED = 700;
 const DASH_TIME = 0.18;          // how long a dash lasts, in seconds
 const DASH_COOLDOWN = 0.8;       // wait this long before dashing again
 
+// FLYING (Thunder Hero and Iron Spark): double-tap Up (or Jump) to take off, hold Up/Down to climb or dive,
+// double-tap again, or touch the ground, to land. Fuel runs out after a while and refills on the ground.
+const FLY_SECONDS = 10;          // seconds of flight in a full tank
+const FLY_SPEED = 250;           // how fast you climb or dive
+const FLY_TAP_TIME = 0.3;        // two taps this close together count as a double-tap
+const FLY_REFILL = 3;            // fuel comes back this many times faster than it drains, standing on something
+// WEB SLINGING (Web Runner): hold F (the Sling button) to shoot a web up and ahead, swing, let go to fly.
+const SLING_REACH = 330;         // how far a web can reach, in pixels
+const SLING_PULL = 700;          // how hard you can steer left and right while swinging
+
 // ---------------------------------------------------------------------------
 // THE HEROES. Each one has a signature weapon in hotbar slot 1, a few stats, and a
 // look. To make a new hero, copy one of these blocks and change it!
 //   hearts: how many hearts   speed/jump: 1 = normal   airJumps: extra jumps in the air
 //   dashCD: 1 = normal wait between dashes (smaller = dash more often)
+//   dashSpeed / dashTime: 1 = normal dash (bigger = faster / longer)   shieldCharge: a dash that rams bosses
+//   fly: double-tap Up to fly   sling: hold F to web-sling
 //   start: extra things in the hotbar at the start   look: the colors used to draw them
 // ---------------------------------------------------------------------------
 const HEROES = {
   thunder: {
     name: "Thunder Hero", signature: "Thunder Hammer", weapon: "hammer",
-    blurb: ["Swings a big hammer.", "3-hit combo and", "Thunder Dash.", "Balanced and easy."],
+    blurb: ["Swings a big hammer.", "3-hit combo and", "Thunder Dash.", "Double-tap UP to FLY!"],
     hotbarInfo: "damage " + DAMAGE.hammer1 + "-" + DAMAGE.hammer3 + "  ·  tap X 3 times for a combo",
-    hearts: 3, speed: 1, jump: 1, airJumps: 1, dashCD: 1, start: {},
+    hearts: 3, speed: 1, jump: 1, airJumps: 1, dashCD: 1, start: {}, fly: true,
     look: { cape: "#d63a3a", legs: "#33384d", body: "#3b6fd1", chest: "plate", chestColor: "#c9d2dc", belt: "#ffd23f", skin: "#f2c9a0", head: "hair", hair: "#f4c542", wide: 1 },
   },
   star: {
     name: "Star Shield", signature: "Star Shield", weapon: "shield",
-    blurb: ["Throws a round shield", "that bounces back and", "can hit twice.", "Starts with 2 Shields."],
+    blurb: ["Throws a round shield", "that bounces back.", "Faster, with a long", "Shield Charge dash."],
     hotbarInfo: "damage " + DAMAGE.shield + " (hits again on the way back)  ·  boomerang",
-    hearts: 3, speed: 1, jump: 1, airJumps: 1, dashCD: 1, start: { shield: 2 },
+    hearts: 3, speed: 1.1, jump: 1, airJumps: 1, dashCD: 0.55, start: { shield: 2 },
+    dashSpeed: 1.25, dashTime: 1.45, shieldCharge: true,
     look: { cape: null, legs: "#1f3d8f", body: "#2a5bd7", chest: "star", chestColor: "#ffffff", belt: "#d33a3a", skin: "#f2c9a0", head: "helmet", hair: "#2a5bd7", wide: 1 },
   },
   iron: {
     name: "Iron Spark", signature: "Repulsor Gauntlet", weapon: "repulsor",
-    blurb: ["Hold X to fire", "repulsor beams.", "Starts with a", "Nano Suit."],
+    blurb: ["Hold X to fire", "repulsor beams.", "Starts with a Nano", "Suit. Double-tap UP to FLY!"],
     hotbarInfo: "damage " + DAMAGE.repulsor + " per beam  ·  hold X to keep firing",
-    hearts: 3, speed: 1, jump: 1, airJumps: 1, dashCD: 1, start: { nano: 1 },
+    hearts: 3, speed: 1, jump: 1, airJumps: 1, dashCD: 1, start: { nano: 1 }, fly: true,
     look: { cape: null, legs: "#c9382f", body: "#c9382f", chest: "reactor", chestColor: "#ffd23f", belt: "#ffd23f", skin: "#f2c9a0", head: "faceplate", hair: null, wide: 1 },
   },
   web: {
     name: "Web Runner", signature: "Web Shooters", weapon: "web",
-    blurb: ["Hold X to shoot webs", "that slow bosses down.", "Fast, triple jump,", "quick dash."],
+    blurb: ["Hold X to shoot webs.", "Hold F to WEB-SLING", "and swing! Fast, triple", "jump, quick dash."],
     hotbarInfo: "damage " + DAMAGE.web + " and slows the boss  ·  hold X",
-    hearts: 3, speed: 1.15, jump: 1, airJumps: 2, dashCD: 0.6, start: {},
+    hearts: 3, speed: 1.15, jump: 1, airJumps: 2, dashCD: 0.6, start: {}, sling: true,
     look: { cape: null, legs: "#1f4fb8", body: "#d12b2b", chest: "web", chestColor: "#4a0c0c", belt: "#1f4fb8", skin: "#f2c9a0", head: "mask", hair: null, wide: 1 },
   },
   smash: {
@@ -310,7 +324,7 @@ const together = net.role !== "solo";
 // The keys one hero uses. The same list is checked again on the host, so another device
 // can only ever press these.
 const HERO_KEYS = ["arrowleft", "arrowright", "arrowup", "arrowdown", " ", "w", "a", "s", "d", "shift", "c", "x", "z", "v",
-  "q", "e", "n", "enter", "p", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+  "q", "e", "n", "enter", "p", "f", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 // EVERY HERO HAS THEIR OWN "personal" values: hearts, hotbar, finisher charge, held keys...
 // The rules below were written for one hero, using the plain names `player`, `lives`, `bag`
@@ -634,7 +648,10 @@ function makePlayer(x) {
     inv: 0, knockTime: 0, knockSpeed: 0,
     slamming: false,
     shield: false, boots: 0,     // power-ups that are running right now
-    dashT: 0, dashCD: 0, dashDir: 1, sinceDash: 9,
+    dashT: 0, dashCD: 0, dashDir: 1, sinceDash: 9, dashHit: false,
+    flying: false, fuel: FLY_SECONDS, tapT: 9,   // flying (Thunder Hero, Iron Spark): fuel left, time since last jump tap
+    web: null, webCD: 0,                         // web-slinging (Web Runner): the web's anchor {ax, ay, len}
+    dx: 0, rideOn: null,                         // how far I moved this frame; the hero I'm standing on, if any
     airJumps: HEROES[heroId].airJumps,   // how many extra jumps you have in the air
     atkCD: 0, swing: null, combo: 0, comboT: 0,
     suit: 0, suitTime: 0, rCD: 0,   // the Nano Suit: armor points, seconds left, repulsor cooldown
@@ -684,6 +701,7 @@ function hurtPlayer() {
     return;
   }
   lives--;
+  player.web = null;
   player.inv = INVINCIBLE_SECONDS;
   player.vy = -380;
   player.knockTime = 0.25;
@@ -820,6 +838,10 @@ function update(dt) {
 
 function updatePlayer(dt) {
   const p = player;
+  const startX = p.x;
+  const ride = p.rideOn;         // the teammate I was standing on last frame
+  p.rideOn = null;
+  p.dx = 0;
   if (p.sliding) {               // grabbed the pole: slide down it
     updateSlide(dt);
     jumpPressed = slamPressed = attackPressed = dashPressed = finisherPressed = false;
@@ -833,6 +855,9 @@ function updatePlayer(dt) {
     if (p.suitTime <= 0) { p.suit = 0; showToast("Nano Suit powered down"); }
   }
   if (p.comboT > 0) p.comboT -= dt;
+  p.tapT += dt;
+  if (p.webCD > 0) p.webCD -= dt;
+  if (ride && p.onGround) p.x += ride.dx || 0;     // standing on a teammate's head: ride along with them
 
   // --- Finisher: hold Z to charge, press Z when it is ready ---
   if (p.fin) {                   // a finisher is playing: it moves the hero, nothing else happens
@@ -856,23 +881,46 @@ function updatePlayer(dt) {
   if (p.knockTime > 0) {
     p.knockTime -= dt;
     p.vx = p.knockSpeed;         // being bounced backwards: no steering
+  } else if (p.web && !p.onGround) {
+    p.vx += direction * SLING_PULL * dt;        // swinging: steer a little, but keep the swing's speed
   } else {
     const speed = RUN_SPEED * HEROES[heroId].speed * (p.boots > 0 ? BOOTS_SPEED : 1);
     p.vx += (direction * speed - p.vx) * Math.min(1, dt * 14);
   }
   if (p.dashT > 0) {             // dashing: super fast, and nothing can hurt you
     p.dashT -= dt;
-    p.vx = p.dashDir * DASH_SPEED;
+    p.vx = p.dashDir * DASH_SPEED * (HEROES[heroId].dashSpeed || 1);
     p.sinceDash = 0;
     sparks(p.x + p.w / 2 - p.dashDir * 10, p.y + 22, 1, ["#9ad7ff", "#ffffff"], 60);
   } else {
     p.sinceDash += dt;
   }
 
+  // --- Flying: double-tap Up (or Jump) to take off, again to land ---
+  if (jumpPressed && HEROES[heroId].fly && p.knockTime <= 0) {
+    if (p.flying) {              // a quick second tap lands; a lone tap in the air is just "climb"
+      if (p.tapT < FLY_TAP_TIME) p.flying = false;
+      jumpPressed = false;
+    } else if (p.tapT < FLY_TAP_TIME && p.fuel > 0.5) {
+      p.flying = true; p.vy = Math.min(p.vy, 0); p.jumpBuffer = 0; p.slamming = false; p.onGround = false; p.coyote = 0;
+      jumpPressed = false;                       // this tap is the takeoff, not another jump
+      sounds.dash();
+      rings.push({ x: p.x + p.w / 2, y: p.y + p.h, r: 8, life: 0.35, color: heroId === "iron" ? "#ffb347" : "#ffe45e" });
+    }
+    p.tapT = 0;
+  } else if (jumpPressed) p.tapT = 0;
+  if (p.flying) {
+    p.fuel -= dt;
+    if (p.fuel <= 0) { p.fuel = 0; p.flying = false; showToast("Out of fuel! Land to refill"); }
+  } else if (p.onGround) p.fuel = Math.min(FLY_SECONDS, p.fuel + dt * FLY_REFILL);
+  if (HEROES[heroId].sling) updateSling(dt);
+
   // --- Jumping (with a little forgiveness: coyote time and jump buffer) ---
   p.coyote = p.onGround ? 0.1 : p.coyote - dt;
   p.jumpBuffer = jumpPressed ? 0.12 : p.jumpBuffer - dt;
-  if (p.jumpBuffer > 0 && p.coyote > 0 && p.knockTime <= 0) {
+  if (p.flying) {
+    p.jumpBuffer = 0;            // flying: Up climbs instead of jumping
+  } else if (p.jumpBuffer > 0 && p.coyote > 0 && p.knockTime <= 0) {
     p.vy = -JUMP_POWER * HEROES[heroId].jump;
     p.jumpBuffer = 0;
     p.coyote = 0;
@@ -892,7 +940,7 @@ function updatePlayer(dt) {
   if (!jumpHeld && p.vy < -SHORT_HOP && !p.slamming) p.vy = -SHORT_HOP;
 
   // --- Hammer slam (press down) ---
-  if (slamPressed) {
+  if (slamPressed && !p.flying) {
     const box = p.standing;
     if (p.onGround && box && !box.dead && (box.kind === "box" || box.kind === "float")) {
       breakBox(box);             // standing on a box? smash it!
@@ -921,9 +969,17 @@ function updatePlayer(dt) {
   }
 
   // --- Fall (or rise), then land on things ---
-  p.vy = p.dashT > 0 ? 0 : Math.min(p.vy + GRAVITY * dt, 1100);   // no falling while dashing
+  if (p.flying) {                // flying: Up climbs, Down dives, otherwise hover
+    const up = keys["arrowup"] || keys[" "] || keys["w"] ? 1 : 0;
+    const down = keys["arrowdown"] || keys["s"] ? 1 : 0;
+    p.vy += ((down - up) * FLY_SPEED - p.vy) * Math.min(1, dt * 10);
+    if (p.dashT > 0) p.vy = 0;
+  } else {
+    p.vy = p.dashT > 0 ? 0 : Math.min(p.vy + GRAVITY * dt, 1100);   // no falling while dashing
+  }
   const oldBottom = p.y + p.h;   // where the feet were, to tell a stomp from a bump
   p.y += p.vy * dt;
+  if (p.y < 0) { p.y = 0; if (p.vy < 0) p.vy = 0; }                  // the top of the screen is the sky's limit
   p.onGround = false;
   p.standing = null;
   for (const s of solids) {
@@ -941,6 +997,21 @@ function updatePlayer(dt) {
     p.y = GROUND - p.h;
     land(null);
   }
+  // Teammates are platforms too: land on a friend's head and ride on their shoulders.
+  if (p.vy >= 0 && !p.onGround) {
+    for (const o of heroes) {
+      const q = o.player;
+      if (o === cur || o.down || !q || q.sliding || q.finished || q.fin) continue;
+      const tolerance = 14 + Math.max(0, -q.vy) * dt;                // a rising friend still counts
+      if (overlap(p, q) && oldBottom <= q.y + tolerance) {
+        p.y = q.y - p.h;
+        land(null);
+        p.rideOn = q;
+        break;
+      }
+    }
+  }
+  if (p.web) applyRope();        // a taut web pulls a swinging hero back
 
   if (p.onGround) p.airJumps = HEROES[heroId].airJumps;  // landing gives your air jump back
   updateSwing(dt);
@@ -989,11 +1060,67 @@ function updatePlayer(dt) {
     sounds.win();
   }
 
+  p.dx = p.x - startX;
   jumpPressed = false;
   slamPressed = false;
   attackPressed = false;
   dashPressed = false;
   finisherPressed = false;
+}
+
+// ---- Web-slinging (Web Runner). Hold F: a web shoots up and ahead, sticks, and you swing on it. ----
+function updateSling(dt) {
+  const p = player;
+  if (p.web) {
+    // A web from the ground is too long to swing freely (the floor is in the way), so it reels in to a swingable
+    // length: a quick zip up toward the anchor, then the swing.
+    if (p.web.len > p.web.target) p.web.len = Math.max(p.web.target, p.web.len - 520 * dt);
+    if (!keys["f"] || jumpPressed || p.knockTime > 0 || p.sliding) {   // let go (F up, or Jump): keep all the speed and fly!
+      p.web = null;
+      p.webCD = 0.12;
+      if (!p.onGround) p.airJumps = Math.max(p.airJumps, 1);   // a web release gives you a jump to follow it with
+    }
+    return;
+  }
+  if (!keys["f"] || p.webCD > 0 || p.knockTime > 0 || p.dashT > 0 || p.flying) return;
+  // Shoot toward up and ahead; stick to the first thing it touches, or to the sky.
+  const dir = p.face || 1;
+  const ox = p.x + p.w / 2, oy = p.y + 12;
+  const vx = dir * 0.72, vy = -0.69;
+  let hit = null;
+  for (let d = 70; d <= SLING_REACH && !hit; d += 10) {
+    const x = ox + vx * d, y = oy + vy * d;
+    if (y < 30) break;
+    for (const sd of solids) {
+      if (!sd.dead && x > sd.x && x < sd.x + sd.w && y > sd.y && y < sd.y + sd.h) { hit = { ax: x, ay: y }; break; }
+    }
+    if (!hit && boss && !boss.dead && x > boss.x && x < boss.x + boss.w && y > boss.y && y < boss.y + boss.h) hit = { ax: x, ay: y };
+  }
+  const reach = Math.min(SLING_REACH, Math.max(150, hit ? Math.hypot(hit.ax - ox, hit.ay - oy) : 260));
+  const ax = hit ? hit.ax : ox + vx * reach;
+  const ay = Math.max(40, hit ? hit.ay : oy + vy * reach);
+  const length = Math.max(90, Math.hypot(ax - ox, ay - oy));
+  p.web = { ax, ay, len: length, target: Math.max(90, Math.min(length, GROUND - 40 - ay)) };
+  p.vx += dir * 160;             // thwip! a little pull to get the swing going
+  p.vy = Math.min(p.vy, 0) - 170;
+  p.onGround = false;
+  p.slamming = false;
+  sounds.jump();
+  sparks(ox, oy, 5, ["#ffffff", "#cfe6ff"], 140);
+}
+
+// A web is a rope: it can't stretch, but it can go slack. Pull the hero back to the rope's length and
+// cancel the part of their speed that points away from the anchor. That is what makes it swing.
+function applyRope() {
+  const p = player, w = p.web;
+  const cx = p.x + p.w / 2, cy = p.y + 12;
+  const dist = Math.hypot(cx - w.ax, cy - w.ay);
+  if (dist <= w.len || dist === 0) return;
+  const nx = (cx - w.ax) / dist, ny = (cy - w.ay) / dist;
+  p.x -= nx * (dist - w.len);
+  p.y -= ny * (dist - w.len);
+  const away = p.vx * nx + p.vy * ny;
+  if (away > 0) { p.vx -= nx * away; p.vy -= ny * away; }
 }
 
 // Called when the hero touches down on something (or the ground when s is null).
@@ -1002,6 +1129,7 @@ function land(s) {
   const wasSlamming = p.slamming;
   p.vy = 0;
   p.onGround = true;
+  p.flying = false;              // touching down ends a flight
   if (wasSlamming) {
     p.slamming = false;
     shake = 0.3;
@@ -1423,7 +1551,9 @@ function updateAxes(dt) {
 function tryDash(direction) {
   const p = player;
   if (!dashPressed || p.dashCD > 0 || p.knockTime > 0) return;
-  p.dashT = DASH_TIME;
+  p.dashT = DASH_TIME * (HEROES[heroId].dashTime || 1);
+  p.dashHit = false;
+  p.web = null;
   p.dashCD = DASH_COOLDOWN * HEROES[heroId].dashCD;
   p.dashDir = direction || p.face;
   p.face = p.dashDir;
@@ -3080,6 +3210,15 @@ function checkBossContact(oldBottom) {
   }
 
   if (!overlap(p, b)) return;
+  if (p.dashT > 0 && HEROES[heroId].shieldCharge) {   // Star Shield's dash rams the boss with the shield up
+    if (!p.dashHit && b.inv <= 0) {
+      p.dashHit = true;
+      damageBoss(DAMAGE.shieldCharge, 0.9);
+      sounds.smash();
+      sparks(b.x + b.w / 2, b.y + b.h / 2, 12, ["#6fa8ff", "#ffffff"]);
+    }
+    return;
+  }
   if (p.vy > 0 && oldBottom <= b.y + 26) {          // a stomp!
     p.y = b.y - p.h;
     p.vy = -560;
@@ -4202,7 +4341,53 @@ function drawHammer(slamming) {
 }
 
 // The hero: a thunder-powered warrior with a cape and a big hammer.
+// The web a swinging hero hangs from, and the flames or sparks of a flying hero.
+function drawWebAndFlight(p) {
+  if (p.web) {
+    const hx = p.x + p.w / 2, hy = p.y + 12;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(p.web.ax, p.web.ay);
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(p.web.ax, p.web.ay, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (p.flying) {
+    const fx = p.x + p.w / 2, fy = p.y + p.h;
+    const flick = 0.7 + 0.3 * Math.sin(clock * 40);
+    if (heroId === "iron") {           // boots and palms blaze
+      for (const dxf of [-7, 7]) {
+        ctx.fillStyle = "#ffb347";
+        ctx.beginPath(); ctx.moveTo(fx + dxf - 5, fy); ctx.lineTo(fx + dxf + 5, fy); ctx.lineTo(fx + dxf, fy + 22 * flick); ctx.fill();
+        ctx.fillStyle = "#fff3b0";
+        ctx.beginPath(); ctx.moveTo(fx + dxf - 2.5, fy); ctx.lineTo(fx + dxf + 2.5, fy); ctx.lineTo(fx + dxf, fy + 12 * flick); ctx.fill();
+      }
+    } else {                           // Thunder Hero rides crackling lightning
+      ctx.strokeStyle = "#ffe45e";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(fx - 4, fy);
+      ctx.lineTo(fx + 3, fy + 8 * flick);
+      ctx.lineTo(fx - 3, fy + 12 * flick);
+      ctx.lineTo(fx + 4, fy + 22 * flick);
+      ctx.stroke();
+    }
+  }
+  if (HEROES[heroId].fly && p.fuel < FLY_SECONDS - 0.05) {   // fuel gauge above the head
+    const bw = 30, bx = p.x + p.w / 2 - bw / 2, by = p.y - 12;
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
+    ctx.fillStyle = p.fuel < 2 ? "#ff5a4a" : "#7fe3ff";
+    ctx.fillRect(bx, by, bw * Math.max(0, p.fuel) / FLY_SECONDS, 4);
+  }
+}
+
 function drawHero(p = player) {
+  drawWebAndFlight(p);
   if (p.inv > 0 && Math.floor(p.inv * 12) % 2 === 0) return;   // blink when hurt
   const f = p.face;
   const x = p.x + p.w / 2;       // middle of the hero
@@ -4528,7 +4713,7 @@ function compact(value, depth = 0) {
 }
 
 const PLAYER_FIELDS = ["x", "y", "w", "h", "vx", "face", "onGround", "inv", "slamming", "shield", "boots", "suit", "suitTime",
-  "swing", "fin", "rot", "dashT", "sliding", "finished"];
+  "swing", "fin", "rot", "dashT", "sliding", "finished", "flying", "fuel", "web"];
 
 function heroSnap(h) {
   const p = h.player;
@@ -4618,7 +4803,7 @@ function applySnapshot(m) {
     const ox = mine.x, oy = mine.y;                 // where it is drawn now, before copying the host's numbers
     for (const key of PLAYER_FIELDS) {
       const v = p[key];
-      if (key === "swing" || key === "fin") mine[key] = v && typeof v === "object" && !Array.isArray(v) ? v : null;
+      if (key === "swing" || key === "fin" || key === "web") mine[key] = v && typeof v === "object" && !Array.isArray(v) ? v : null;
       else if (typeof mine[key] === "boolean") mine[key] = v === true;
       else mine[key] = num(v);
     }
@@ -4723,6 +4908,7 @@ function frame(time) {
   }
   draw();
   document.body.dataset.state = state;   // lets the touch controls know which screen we're on
+  document.body.dataset.hero = me().heroId;   // ...and which hero this device is playing (for the Sling button)
 }
 if (together) startTogether();
 requestAnimationFrame((time) => { lastTime = time; requestAnimationFrame(frame); });

@@ -16,7 +16,7 @@
 //   icon: "⚡" puts a big picture above the label.
 //   kind: "face" (round coloured), "dpad" (cross arm), "pill" (small grey). deco: "hub" adds a non-touch decoration.
 //   Use "right:" or "top:" instead of "left:" or "bottom:" to anchor to another edge.
-//   Optional: small: true (a smaller, fainter button), when: ["over"] (only show in those game states),
+//   Optional: hero: ["web"] (only show for that hero, from body.dataset.hero), small: true (a smaller, fainter button), when: ["over"] (only show in those game states),
 //   href: "../index.html" (a link instead of a key). A Home button is added automatically in home-screen app mode.
 (function () {
   const wantsTouch =
@@ -183,7 +183,8 @@
       const state = document.body.dataset.state;
       for (const el of els) {
         const when = el._b.when;
-        el.classList.toggle("hidden", !!when && !when.includes(state));
+        const heroes = el._b.hero;   // optional: only show for these heroes (the game writes body.dataset.hero)
+        el.classList.toggle("hidden", (!!when && !when.includes(state)) || (!!heroes && !heroes.includes(document.body.dataset.hero)));
       }
       requestAnimationFrame(refresh);
     }

@@ -18,10 +18,10 @@
   </p>
 
   <script src="../shared/game-link.js?v=d8936de8"></script>
-  <script src="game.js?v=c1d4541d"></script>
+  <script src="game.js?v=17b8abf3"></script>
 
   <!-- Touch controller for iPads: left hand moves, right hand acts. Each button sends a keyboard key. -->
-  <script src="../shared/touch-controls.js?v=3482bbe3"></script>
+  <script src="../shared/touch-controls.js?v=210924c6"></script>
   <script>
     TouchControls.start({
       tapKey: "Enter",
@@ -39,6 +39,7 @@
         { label: "Attack", icon: "⚔️", key: "x",     kind: "face", color: "#ff3b4a", size: 10, right: 18.5, bottom: 13 },
         { label: "Dash",   icon: "💨", key: "Shift", kind: "face", color: "#ffc20e", size: 10, right: 9,    bottom: 22.5 },
         { label: "Finish", icon: "🌟", key: "z",     kind: "face", color: "#2d9cff", size: 10, right: 0.2,  bottom: 13 },
+        { label: "Sling", icon: "🕸️", key: "f",     kind: "face", color: "#ef4444", size: 8.5, right: 22.5, bottom: 27, hero: ["web"], when: ["play", "paused"] },
         { label: "Zap",    icon: "⚡", key: "v",     kind: "face", color: "#ff4fd0", size: 7.5, right: 10.25, bottom: 36.5 },
         // Small buttons along the top middle
         { label: "◀ Item", color: "#14b8a6", key: "q", kind: "pill", size: 8.5, top: 1.5, left: "calc(50% - 29.5 * var(--u))" },
