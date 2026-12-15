@@ -404,7 +404,7 @@ function heroKeyDown(h, name) {
     const host = h === me() && isHost();
     if (name === "enter" || name === " ") {
       if ((state === "title" || state === "win") && host) {
-        state = state === "title" && window.Brawl && !together ? "mode" : "select";   // choose a mode (alone), or pick a hero
+        state = state === "title" && window.Brawl ? "mode" : "select";   // choose a mode (Adventure, Free Fight...), or pick a hero
         unreadyAll();
       } else if (state === "select") {
         cur.ready = true;                                          // locked in
@@ -430,7 +430,7 @@ function heroKeyDown(h, name) {
     if (name === "p" && host && (state === "play" || state === "paused")) {
       state = state === "play" ? "paused" : "play";
     }
-    if (brawlScreen) Brawl.key(name);
+    if (brawlScreen) Brawl.key(name, h);
   });
 }
 function heroKeyUp(h, name) { h.keys[name] = false; if (h === cur) keys = h.keys; }
@@ -5014,7 +5014,7 @@ function draw() {
 //    player is holding. The host treats those like that hero's own keyboard.
 // ---------------------------------------------------------------------------
 const SNAPSHOTS_PER_SECOND = 20;
-const STATES = ["title", "select", "play", "paused", "win", "over"];
+const STATES = ["title", "select", "play", "paused", "win", "over", "mode", "bsetup", "bpick", "brawl", "bover"];   // the last five belong to Free Fight (brawl.js)
 // Every list in a snapshot is capped, so the worst case (4 heroes, a boss and lots of shots) is about 12,500
 // characters. The room refuses anything over about 15,500; tools/tests/thunder-hero-adversarial.js checks this.
 
@@ -5042,6 +5042,7 @@ function setTeam(list) {
   });
   loadHero(me());
   if (isHost() && state === "select" && heroes.every((h) => h.ready)) startGame(false);
+  if (window.Brawl) Brawl.teamChanged();
 }
 
 // Host: a message from one of the other devices.
@@ -5091,6 +5092,7 @@ function heroSnap(h) {
 }
 
 function buildSnapshot() {
+  if (window.Brawl && Brawl.owns(state)) return Brawl.snapshot(STATES.indexOf(state));   // Free Fight sends its own
   storeHero(cur);
   const lo = camera - 120, hi = camera + WIDTH + 120;
   const dead = [];
@@ -5123,6 +5125,7 @@ function applySnapshot(m) {
   const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
   if (!Number.isInteger(m.s) || !STATES[m.s]) return;
   state = STATES[m.s];
+  if (window.Brawl && Brawl.owns(state)) { Brawl.apply(m); return; }   // Free Fight unpacks its own
   if (m.gen !== gen && state !== "title" && state !== "select") {   // a new game started: build the same level
     gen = num(m.gen);
     buildLevel(num(m.fx));
@@ -5203,22 +5206,29 @@ function applySnapshot(m) {
   }
   loadHero(me());
 
-  // Replay the host's sounds and sparks here.
-  for (const e of list(m.ev).slice(0, 40)) {
+  replayEvents(m.ev);
+  net.gotSnapshot = true;
+}
+
+// Replay the host's sounds and sparks here (Free Fight also sends floating numbers: "t").
+function replayEvents(events) {
+  const num = (v) => (Number.isFinite(v) ? v : 0);
+  for (const e of (Array.isArray(events) ? events : []).slice(0, 40)) {
     if (!Array.isArray(e)) continue;
     if (e[0] === "s" && SOUND_NAMES.includes(e[1])) sounds[e[1]](num(e[2]));
     if (e[0] === "k" && Array.isArray(e[4])) {
       const colors = e[4].filter((c) => typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c)).slice(0, 4);
       if (colors.length) sparks(num(e[1]), num(e[2]), Math.min(num(e[3]), 16), colors, Math.min(num(e[5]) || 260, 400));
     }
+    if (e[0] === "t" && window.Brawl) Brawl.event(e);
   }
-  net.gotSnapshot = true;
 }
 
 // Client: between snapshots, glide everything smoothly toward where the host says it is.
 let netCamera = 0;
 function updateClient(dt) {
   clock += dt;
+  if (window.Brawl && Brawl.owns(state)) { Brawl.updateClient(dt); return; }
   if (!net.gotSnapshot) return;
   const ease = Math.min(1, dt * 16);
   for (const h of heroes) {

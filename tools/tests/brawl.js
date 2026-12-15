@@ -8,9 +8,9 @@ const PEEK = "globalThis.T = { get state() { return state; }, set state(v) { sta
 const SEED = "(function () { var seed = 777; Math.random = function () { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }; })();";
 let failures = 0;
 function fail(t) { failures++; print("FAIL " + t); }
-function world() {
+function world(role) {
   const g = createGlobalObject();
-  g.loadString('var __ROLE__ = "solo";\n' + FAKE);
+  g.loadString("var __ROLE__ = " + JSON.stringify(role || "solo") + ";\n" + FAKE);
   g.loadString(SEED);
   g.loadString(GAME);
   g.loadString(BRAWL);
@@ -144,6 +144,75 @@ function startWith(g, arena, level, count, hero) {
   tap(g, "z"); frames(g, 100);
   if (cpu.health > 760) fail("the finisher should do big damage (cpu health " + cpu.health + ")");
   if (me.gold) fail("the finisher should use up the gold orb");
+}
+
+// 5. Play Together: a host and a second device, three players in the room, one computer.
+{
+  const team = [{ id: "p1", name: "One", color: "#69c9ff", host: true }, { id: "p2", name: "Two", color: "#ff7ab8" }, { id: "p3", name: "Three", color: "#7ee081" }];
+  const H = world("host"), C = world("client");
+  H.__handlers.onInit({ role: "host", myId: "p1", players: team });
+  C.__handlers.onInit({ role: "client", myId: "p2", players: team });
+  let biggest = 0;
+  function pump() {
+    for (const [data] of H.__out.splice(0)) {
+      if (data === "BACK") continue;
+      const text = JSON.stringify(data);
+      biggest = Math.max(biggest, text.length);
+      C.__handlers.onMessage("host", JSON.parse(text));
+    }
+    for (const [data] of C.__out.splice(0)) H.__handlers.onMessage("p2", JSON.parse(JSON.stringify(data)));
+  }
+  const run = (n) => { for (let i = 0; i < n; i++) { H.__frame(1000 / 60); pump(); C.__frame(1000 / 60); } };
+  try {
+    tap(H, "Enter"); run(5);
+    if (H.T.state !== "mode" || C.T.state !== "mode") fail("online: the mode menu should show on every device (" + H.T.state + "/" + C.T.state + ")");
+    tap(C, "Enter"); tap(C, "ArrowDown"); run(5);
+    if (H.T.state !== "mode") fail("online: a client must not be able to use the mode menu");
+    tap(H, "ArrowDown"); tap(H, "Enter"); run(5);
+    if (H.T.state !== "bsetup" || C.T.state !== "bsetup") fail("online: Free Fight should open the setup screen everywhere (" + H.T.state + "/" + C.T.state + ")");
+    tap(H, "ArrowDown"); tap(H, "ArrowRight"); tap(H, "ArrowRight"); run(5);   // computer count: at most 4 fighters in all
+    if (H.Brawl.debug.settings.count !== 1) fail("online: 3 players leave room for only 1 computer (count " + H.Brawl.debug.settings.count + ")");
+    tap(H, "Enter"); run(5);
+    if (H.T.state !== "bpick" || C.T.state !== "bpick") fail("online: hero picking should follow the setup (" + H.T.state + "/" + C.T.state + ")");
+    tap(C, "3"); tap(C, "Enter"); run(5);
+    tap(H, "Enter"); run(5);
+    if (H.T.state !== "bpick") fail("online: the fight must wait until everyone is ready");
+    H.__handlers.onMessage("p3", { t: "k", k: "5", d: 1 }); H.__handlers.onMessage("p3", { t: "k", k: "enter", d: 1 });
+    run(5);
+    if (H.T.state !== "brawl" || C.T.state !== "brawl") fail("online: the fight should start when all are ready (" + H.T.state + "/" + C.T.state + ")");
+    const HF = H.Brawl.debug.fight;
+    if (!HF || HF.fighters.length !== 4) fail("online: expected 3 players + 1 computer");
+    else {
+      const heroes = HF.fighters.map((f) => f.heroId).join(",");
+      if (heroes.indexOf("iron") < 0 || heroes.indexOf("smash") < 0) fail("online: players should get the heroes they picked (" + heroes + ")");
+    }
+    run(200);                                                        // READY? FIGHT!
+    // The second device's keys must move that player's fighter on the host.
+    key(C, "keydown", "ArrowRight"); run(40);
+    const mine = HF.fighters[1];
+    if (mine.vx <= 50) fail("online: holding Right on a second device should run its fighter (vx " + mine.vx + ")");
+    key(C, "keydown", "x"); key(C, "keyup", "ArrowRight"); run(60); key(C, "keyup", "x");
+    // hurting a fighter on the host shows up on the client
+    HF.fighters[2].health = 640; run(10);
+    const CF = C.Brawl.debug.fight;
+    if (!CF || CF.fighters.length !== 4) fail("online: the second device should see all 4 fighters");
+    else {
+      if (Math.abs(CF.fighters[2].health - 640) > 400) fail("online: client health out of step");
+      for (let i = 0; i < 4; i++) if (Math.abs(CF.fighters[i].tx - HF.fighters[i].x) > 60) fail("online: client fighter " + i + " is in the wrong place");
+    }
+    // someone leaves mid-match
+    H.__handlers.onPlayers([team[0], team[1]]); C.__handlers.onPlayers([team[0], team[1]]); run(30);
+    if (!HF.fighters[2].out) fail("online: a player who left should be out of the match");
+    // hostile snapshots must not crash the client
+    const evil = [{ t: "snap", s: 9, bw: { st: "x", f: { id: 5, fs: [[1], [2]] } } }, { t: "snap", s: 9, bw: { f: { id: 99, fs: "no" } } },
+      { t: "snap", s: 9, bw: { st: [99, -4, 7, 1, 1, 1, 1e9, 8], pk: [5, "a"], f: { id: 100, a: 77, fs: [[null, 99, "a", {}], ["p1", -3, 1e9, 1e9], [], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, [1, 2], "z"]], sh: [[99, 1], 5, null], or: [[9], "x"], w: 77 } }, ev: [["t", "a", null, {}, 5, 1], ["t"], null] }];
+    for (const m of evil) { try { C.__handlers.onMessage("host", JSON.parse(JSON.stringify(m))); C.__frame(17); } catch (e) { fail("online: hostile snapshot crashed the client: " + e + " " + (e.stack || "").split("\n")[0]); } }
+    if (biggest > 15000) fail("online: snapshot too big (" + biggest + ")");
+    print("online: 4 fighters over a room, biggest snapshot " + biggest + " characters");
+    // a hostile message from another device must not break the host
+    for (const m of [{ t: "k", k: "enter", d: 1 }, { t: "k", k: "p", d: 1 }, { t: "k", k: "n", d: 1 }, null, 5]) H.__handlers.onMessage("p2", m);
+    if (H.T.state !== "brawl") fail("online: a client changed the host's screen (" + H.T.state + ")");
+  } catch (e) { fail("online: " + e + " " + (e.stack || "").split("\n")[0]); }
 }
 
 print(failures === 0 ? "Hero Brawl: ok" : failures + " FAIL");

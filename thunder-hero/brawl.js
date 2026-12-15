@@ -11,8 +11,8 @@
 //     +50 health, or +5% damage for 90 seconds. A gold orb lets you use your hero's finisher (press Z).
 //   * Last fighter standing wins.
 //
-// Sections: 1 settings  2 moves  3 arenas  4 fighters  5 fighting rules  6 computer players  7 the match
-//           8 menus  9 drawing  10 hooks for game.js
+// Sections: 1 settings  2 moves  3 arenas  4 match state  5 fighting rules  6 computer players  7 update
+//           8 keys and menus (8B: Play Together)  9 drawing  10 hooks for game.js
 (function () {
   "use strict";
 
@@ -98,14 +98,25 @@
   const settings = { arena: 0, hero: 0, count: 1, opp: [1, 2, 3], level: 1, row: 0 };
   let fight = null;               // the match being played (null in the menus)
   let modeRow = 0;
-  const edge = { jump: false, dash: false, fin: false };    // button presses (one frame each) from your keyboard
+  let matchId = 0;                // goes up with every match, so other devices know to start a fresh one
+  const picks = {};               // Play Together: each player's hero choice, by player id: { idx, ready }
+  let pickView = [];              // what a client was told about the picks: [id, hero number, ready]
 
-  function owns(s) { return s === "mode" || s === "bsetup" || s === "brawl" || s === "bover"; }
+  function owns(s) { return s === "mode" || s === "bsetup" || s === "bpick" || s === "brawl" || s === "bover"; }
   const arenaOf = () => ARENAS[fight ? fight.arena : settings.arena];
+  const isMine = (f) => f.ownerId === net.myId;              // is this fighter the one on this device?
+  const hostHero = (h) => h === me() && isHost();            // the host's hero decides the menus
+  const humanCount = () => (together ? heroes.length : 1);
+  // At most 4 fighters in a match, and at least 2 (so a lone player always gets a computer to fight).
+  const maxCpu = () => Math.max(0, 4 - humanCount());
+  const minCpu = () => Math.min(maxCpu(), humanCount() >= 2 ? 0 : 1);
+  function clampCount() { settings.count = Math.max(minCpu(), Math.min(maxCpu(), settings.count)); }
 
-  function makeFighter(index, heroId, human) {
+  function makeFighter(index, heroId, owner, name, color) {
+    const human = !!owner;
     const f = {
-      index, team: index, human, heroId, name: human ? "You" : "CPU " + index, color: COLORS[index],
+      index, team: index, human, owner, ownerId: owner ? owner.id : "", heroId, name, color,
+      edge: { jump: false, dash: false, fin: false },       // button presses (one frame each)
       level: settings.level,
       x: 0, y: 0, vx: 0, vy: 0, w: 26, h: 44, face: 1, onGround: false, airJumps: 0, coyote: 0,
       dashT: 0, dashDir: 1, dashCD: 0,
@@ -137,10 +148,16 @@
   }
 
   function startFight() {
-    const heroIds = [HERO_IDS[settings.hero]];
-    for (let i = 0; i < settings.count; i++) heroIds.push(HERO_IDS[settings.opp[i]]);
+    clampCount();
+    const people = together ? heroes.slice(0, 4) : [me()];
+    const specs = people.map((h) => ({
+      id: together ? HERO_IDS[(picks[h.id] || { idx: 0 }).idx] : HERO_IDS[settings.hero],
+      owner: h, name: together ? h.name : "You", color: together ? h.color : COLORS[0],
+    }));
+    for (let i = 0; i < settings.count; i++) specs.push({ id: HERO_IDS[settings.opp[i]], owner: null, name: "CPU " + (i + 1), color: COLORS[(people.length + i) % 4] });
+    matchId++;
     fight = {
-      arena: settings.arena, fighters: heroIds.map((id, i) => makeFighter(i, id, i === 0)),
+      id: matchId, arena: settings.arena, fighters: specs.map((sp, i) => makeFighter(i, sp.id, sp.owner, sp.name, sp.color)),
       shots: [], orbs: [], texts: [], time: 0, countdown: B.countdown, paused: false,
       nextOrb: B.orbFirst, orbCount: 0, nextGold: B.goldFirst, over: false, overT: 0, winner: null, shake: 0, flash: 0, banner: null,
     };
@@ -153,7 +170,10 @@
   // -------------------------------------------------------------------------
   // 5. THE RULES OF FIGHTING
   // -------------------------------------------------------------------------
-  function floatText(x, y, text, color, big) { fight.texts.push({ x, y, text, color, t: big ? 2 : 1.1, big }); }
+  function floatText(x, y, text, color, big) {
+    fight.texts.push({ x, y, text, color, t: big ? 2 : 1.1, big });
+    if (net.role === "host" && net.events.length < 40) net.events.push(["t", Math.round(x), Math.round(y), String(text).slice(0, 40), color, big ? 1 : 0]);
+  }
   const bigMessage = (text, color) => floatText(WIDTH / 2, 100 + 24 * fight.texts.filter((t) => t.big).length, text, color, true);   // stacked, so two never overlap
   const centerX = (f) => f.x + f.w / 2;
   const centerY = (f) => f.y + f.h / 2;
@@ -447,13 +467,13 @@
     if (f.level >= 1 && f.dashCD <= 0 && Math.abs(dx) > 220 && Math.random() < 0.2) c.dash = true;
   }
 
-  function humanCommand() {
-    const k = me().keys, held = (...names) => names.some((n) => k[n]);
+  function humanCommand(f) {
+    const k = f.owner.keys, held = (...names) => names.some((n) => k[n]);
     const c = {
       left: held("arrowleft", "a"), right: held("arrowright", "d"), down: held("arrowdown", "s"),
-      attack: held("x"), special: held("v"), jump: edge.jump, dash: edge.dash, fin: edge.fin,
+      attack: held("x"), special: held("v"), jump: f.edge.jump, dash: f.edge.dash, fin: f.edge.fin,
     };
-    edge.jump = edge.dash = edge.fin = false;
+    f.edge.jump = f.edge.dash = f.edge.fin = false;
     return c;
   }
 
@@ -471,7 +491,7 @@
     for (const t of F.texts) { t.t -= dt; if (!t.big) t.y -= 30 * dt; }
     F.texts = F.texts.filter((t) => t.t > 0);
     updateEffects(dt);
-    if (F.countdown > 0) { F.countdown -= dt; edge.jump = edge.dash = edge.fin = false; return; }
+    if (F.countdown > 0) { F.countdown -= dt; for (const f of F.fighters) f.edge.jump = f.edge.dash = f.edge.fin = false; return; }
     F.time += dt;
 
     if (!F.over) {
@@ -482,7 +502,7 @@
           continue;
         }
         let cmd;
-        if (f.human) cmd = humanCommand();
+        if (f.human) cmd = humanCommand(f);
         else { if ((f.think -= dt) <= 0) { f.think = LEVELS[f.level].react * (0.7 + Math.random() * 0.6); think(f); } cmd = f.cmd; }
         stepFighter(f, cmd, dt);
         if (!f.human) cmd.jump = cmd.dash = cmd.fin = false;
@@ -490,10 +510,9 @@
       stepShots(dt);
       stepOrbs(dt);
       const standing = F.fighters.filter((f) => !f.out);
-      if (F.fighters[0].out || standing.length <= 1) {
+      if (standing.length <= 1 || !standing.some((f) => f.human)) {        // one left, or every person is out
         F.over = true;
-        F.winner = standing.length === 1 && !F.fighters[0].out ? standing[0] : standing.find((f) => !f.human) || null;
-        if (F.fighters[0].out) F.winner = standing.length === 1 ? standing[0] : null;
+        F.winner = standing.length === 1 ? standing[0] : null;
         (F.winner && F.winner.human ? sounds.win : sounds.over)();
       }
     } else if ((F.overT += dt) > 2.2) {
@@ -505,48 +524,193 @@
   // 8. KEYS AND MENUS (called by game.js for a key press while one of our screens is showing)
   // -------------------------------------------------------------------------
   function setupRows() {
-    const rows = ["arena", "hero", "count"];
+    const rows = ["arena"];
+    if (!together) rows.push("hero");                // with Play Together everyone picks their own hero afterwards
+    rows.push("count");
     for (let i = 0; i < settings.count; i++) rows.push("opp" + i);
     rows.push("level", "go");
     return rows;
   }
   const wrap = (v, n) => (v + n) % n;
+  const allPicked = () => heroes.length > 0 && heroes.every((h) => picks[h.id] && picks[h.id].ready);
 
-  function key(name) {
+  // h is the hero record of whoever pressed the key (on the host's device, or sent over from another device).
+  function key(name, h) {
     const confirm = name === "enter" || name === " ";
+    const step = (name === "arrowright" || name === "d" ? 1 : 0) - (name === "arrowleft" || name === "a" ? 1 : 0);
     if (state === "mode") {
+      if (!hostHero(h)) return;
       if (name === "arrowup" || name === "w") modeRow = wrap(modeRow - 1, 3);
       if (name === "arrowdown" || name === "s") modeRow = wrap(modeRow + 1, 3);
       if (confirm && modeRow === 0) { state = "select"; unreadyAll(); }
-      else if (confirm && modeRow === 1) { state = "bsetup"; settings.row = 0; }
+      else if (confirm && modeRow === 1) { state = "bsetup"; settings.row = 0; clampCount(); }
       else if (name === "n") state = "title";
     } else if (state === "bsetup") {
+      if (!hostHero(h)) return;
       const rows = setupRows();
       settings.row = Math.min(settings.row, rows.length - 1);
       const row = rows[settings.row];
-      const step = (name === "arrowright" || name === "d" ? 1 : 0) - (name === "arrowleft" || name === "a" ? 1 : 0);
       if (name === "arrowup" || name === "w") settings.row = wrap(settings.row - 1, rows.length);
       if (name === "arrowdown" || name === "s") settings.row = wrap(settings.row + 1, rows.length);
       if (step) {
         if (row === "arena") settings.arena = wrap(settings.arena + step, ARENAS.length);
         else if (row === "hero") settings.hero = wrap(settings.hero + step, HERO_IDS.length);
-        else if (row === "count") settings.count = Math.max(1, Math.min(3, settings.count + step));
+        else if (row === "count") { settings.count += step; clampCount(); }
         else if (row === "level") settings.level = wrap(settings.level + step, LEVELS.length);
         else if (row.startsWith("opp")) { const i = Number(row.slice(3)); settings.opp[i] = wrap(settings.opp[i] + step, HERO_IDS.length); }
       }
       if (/^[1-5]$/.test(name) && row === "arena") settings.arena = Number(name) - 1;
-      if (confirm) startFight();
-      else if (name === "n" || name === "escape") state = "mode";
+      if (confirm) {
+        if (together) {                                          // now everyone picks a hero
+          state = "bpick";
+          for (const o of heroes) picks[o.id] = { idx: picks[o.id] ? picks[o.id].idx : 0, ready: false };
+        } else startFight();
+      } else if (name === "n" || name === "escape") state = "mode";
+    } else if (state === "bpick") {
+      const pick = picks[h.id] || (picks[h.id] = { idx: 0, ready: false });
+      const before = pick.idx;
+      if (step) pick.idx = wrap(pick.idx + step, HERO_IDS.length);
+      if (/^[1-5]$/.test(name)) pick.idx = Number(name) - 1;
+      if (pick.idx !== before) pick.ready = false;
+      if (confirm) pick.ready = true;
+      if (hostHero(h) && name === "n") state = "bsetup";
+      else if (allPicked()) startFight();
     } else if (state === "brawl") {
-      if (name === " " || name === "arrowup" || name === "w") edge.jump = true;
-      if (name === "shift" || name === "c") edge.dash = true;
-      if (name === "z") edge.fin = true;
-      if (name === "p" && fight && !fight.over && fight.countdown <= 0) fight.paused = !fight.paused;
-      if (name === "n" && fight && fight.paused) { fight = null; state = "bsetup"; }
+      const f = fight && fight.fighters.find((x) => x.owner === h);
+      if (f) {
+        if (name === " " || name === "arrowup" || name === "w") f.edge.jump = true;
+        if (name === "shift" || name === "c") f.edge.dash = true;
+        if (name === "z") f.edge.fin = true;
+      }
+      if (!hostHero(h) || !fight) return;
+      if (name === "p" && !fight.over && fight.countdown <= 0) fight.paused = !fight.paused;
+      if (name === "n" && fight.paused) { fight = null; state = "bsetup"; }
     } else if (state === "bover") {
+      if (!hostHero(h)) return;
       if (confirm) startFight();
       else if (name === "n") { fight = null; state = "bsetup"; }
     }
+  }
+
+  // The list of players changed (Play Together): keep the menus and the match in step.
+  function teamChanged() {
+    if (!together) return;
+    clampCount();
+    if (!isHost()) return;
+    if (state === "bpick" && allPicked()) startFight();
+    if (fight && (state === "brawl" || state === "bover")) {
+      for (const f of fight.fighters) {
+        if (f.owner && !f.out && !heroes.includes(f.owner)) { f.out = true; f.owner = null; bigMessage(f.name + " left the game", f.color); }
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 8B. PLAY TOGETHER: the host runs the match and sends a snapshot about 20 times a second (game.js
+  //     sends it). Other devices only draw it, and pass their key presses to the host (game.js does that).
+  // -------------------------------------------------------------------------
+  const SHOT_KINDS = ["spear", "shield", "repulsor", "blast", "web"];
+  const ORB_KINDS = ["heal", "power", "gold"];
+  const r1 = (v) => Math.round(v * 10) / 10;
+
+  function snapshot(stateIndex) {
+    const r = Math.round;
+    const bw = { st: [settings.arena, settings.count, settings.level, settings.opp[0], settings.opp[1], settings.opp[2], settings.row, modeRow] };
+    if (state === "bpick") bw.pk = heroes.map((h) => [h.id, picks[h.id] ? picks[h.id].idx : 0, picks[h.id] && picks[h.id].ready ? 1 : 0]);
+    if (fight && (state === "brawl" || state === "bover")) {
+      const F = fight;
+      bw.f = {
+        id: F.id, a: F.arena, c: r1(F.countdown), t: r1(F.time), p: F.paused ? 1 : 0, o: F.over ? 1 : 0,
+        w: F.winner ? F.fighters.indexOf(F.winner) : -1, sk: F.shake > 0 ? 1 : 0, fl: Math.round(F.flash * 100) / 100,
+        bn: F.banner ? [F.banner.text, F.banner.color, r1(F.banner.t)] : 0,
+        fs: F.fighters.map((f) => [f.ownerId, HERO_IDS.indexOf(f.heroId), r(f.x), r(f.y), r(f.vx), f.face, f.onGround ? 1 : 0, r(f.health), f.lives,
+          f.out ? 1 : 0, f.respawnT > 0 ? 1 : 0, r1(f.inv), f.flash > 0 ? 1 : 0, r(f.boostPct), r(f.boostT), f.gold ? 1 : 0,
+          f.swing ? [Math.round(f.swing.t * 100) / 100, f.swing.dur, f.swing.reach, f.swing.dir] : 0, r(f.dealt)]),
+        sh: F.shots.slice(0, 40).map((x) => [SHOT_KINDS.indexOf(x.kind), r(x.x), r(x.y), r(x.vx), x.size, r1(x.spin)]),
+        or: F.orbs.slice(0, 8).map((o) => [ORB_KINDS.indexOf(o.kind), r(o.x), r(o.y), o.r, o.flash > 0 ? 1 : 0]),
+      };
+    }
+    return { t: "snap", s: stateIndex, bw, ev: net.events.splice(0) };
+  }
+
+  // Client: turn a snapshot into the same `fight` the host has, so the drawing code is shared.
+  function apply(m) {
+    const bw = m && m.bw;
+    if (!bw || typeof bw !== "object") return;
+    const num = (v) => (Number.isFinite(v) ? v : 0);
+    const int = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(num(v))));
+    const list = (v) => (Array.isArray(v) ? v : []);
+    const st = list(bw.st);
+    settings.arena = int(st[0], 0, ARENAS.length - 1);
+    settings.count = int(st[1], 0, 3);
+    settings.level = int(st[2], 0, LEVELS.length - 1);
+    for (let i = 0; i < 3; i++) settings.opp[i] = int(st[3 + i], 0, HERO_IDS.length - 1);
+    settings.row = int(st[6], 0, 9);
+    modeRow = int(st[7], 0, 2);
+    pickView = list(bw.pk).slice(0, 4).map((a) => [String(list(a)[0]), int(list(a)[1], 0, HERO_IDS.length - 1), list(a)[2] === 1]);
+    const f = bw.f;
+    if (!f || typeof f !== "object" || !Array.isArray(f.fs) || f.fs.length < 2 || f.fs.length > 4) { fight = null; net.gotSnapshot = true; return; }
+
+    if (!fight || fight.id !== f.id) {                               // a new match
+      const humans = f.fs.filter((e) => Array.isArray(e) && e[0]).length;
+      fight = {
+        id: f.id, arena: int(f.a, 0, ARENAS.length - 1), shots: [], orbs: [], texts: [], time: 0, countdown: 0, paused: false, over: false,
+        overT: 0, winner: null, shake: 0, flash: 0, banner: null,
+        fighters: f.fs.map((e, i) => {
+          const a = list(e), person = heroes.find((h) => h.id === a[0]);
+          const hero = HERO_IDS[int(a[1], 0, HERO_IDS.length - 1)];
+          const nf = makeFighter(i, hero, person || (a[0] ? { id: String(a[0]), keys: {} } : null),
+            person ? person.name : "CPU " + (i - humans + 1), person ? person.color : COLORS[i % 4]);
+          nf.ownerId = a[0] ? String(a[0]) : "";
+          nf.tx = NaN;
+          return nf;
+        }),
+      };
+    }
+    const F = fight;
+    F.countdown = num(f.c);
+    F.time = num(f.t);
+    F.paused = f.p === 1;
+    F.over = f.o === 1;
+    F.shake = f.sk ? 0.1 : 0;
+    F.flash = num(f.fl);
+    F.banner = Array.isArray(f.bn) ? { text: String(f.bn[0]).slice(0, 40), color: /^#[0-9a-f]{3,8}$/i.test(f.bn[1]) ? f.bn[1] : "#ffffff", t: num(f.bn[2]) } : null;
+    F.fighters.forEach((nf, i) => {
+      const a = list(f.fs[i]);
+      nf.tx = num(a[2]); nf.ty = num(a[3]);
+      if (!Number.isFinite(nf.x) || Math.abs(nf.tx - nf.x) > 200 || Math.abs(nf.ty - nf.y) > 200) { nf.x = nf.tx; nf.y = nf.ty; }
+      nf.vx = num(a[4]); nf.face = a[5] === -1 ? -1 : 1; nf.onGround = a[6] === 1;
+      nf.health = num(a[7]); nf.lives = int(a[8], 0, B.lives); nf.out = a[9] === 1; nf.respawnT = a[10] === 1 ? 1 : 0;
+      nf.inv = num(a[11]); nf.flash = a[12] === 1 ? 0.1 : 0; nf.boostPct = num(a[13]); nf.boostT = num(a[14]); nf.gold = a[15] === 1;
+      const sw = list(a[16]);
+      nf.swing = sw.length === 4 ? { t: num(sw[0]), dur: num(sw[1]) || 0.2, reach: num(sw[2]), dir: sw[3] === -1 ? -1 : 1, step: 1, hit: [] } : null;
+      nf.dealt = num(a[17]);
+    });
+    F.winner = F.fighters[int(f.w, -1, 3)] || null;
+    F.shots = list(f.sh).slice(0, 40).map((a) => ({ kind: SHOT_KINDS[int(list(a)[0], 0, 4)], x: num(list(a)[1]), y: num(list(a)[2]), vx: num(list(a)[3]), size: num(list(a)[4]) || 8, spin: num(list(a)[5]) }));
+    F.orbs = list(f.or).slice(0, 8).map((a) => ({ kind: ORB_KINDS[int(list(a)[0], 0, 2)], x: num(list(a)[1]), y: num(list(a)[2]), r: num(list(a)[3]) || 16, flash: list(a)[4] === 1 ? 0.1 : 0 }));
+    net.gotSnapshot = true;
+    replayEvents(m.ev);
+  }
+
+  // Client: floating numbers and messages the host passed on.
+  function event(e) {
+    if (!fight || e[0] !== "t") return;
+    const color = typeof e[4] === "string" && /^#[0-9a-f]{3,8}$/i.test(e[4]) ? e[4] : "#ffffff";
+    fight.texts.push({ x: Number(e[1]) || 0, y: Number(e[2]) || 0, text: String(e[3]).slice(0, 40), color, t: e[5] === 1 ? 2 : 1.1, big: e[5] === 1 });
+  }
+
+  // Client: between snapshots, glide the fighters and shots along.
+  function updateClient(dt) {
+    updateEffects(dt);
+    if (!fight) return;
+    const ease = Math.min(1, dt * 16);
+    for (const f of fight.fighters) {
+      if (Number.isFinite(f.tx)) { f.x += (f.tx - f.x) * ease; f.y += (f.ty - f.y) * ease; }
+    }
+    if (!fight.paused) for (const o of fight.shots) o.x += o.vx * dt;
+    for (const t of fight.texts) { t.t -= dt; if (!t.big) t.y -= 30 * dt; }
+    fight.texts = fight.texts.filter((t) => t.t > 0);
   }
 
   // -------------------------------------------------------------------------
@@ -651,7 +815,7 @@
       ctx.fillStyle = "rgba(10, 14, 40, 0.65)";
       ctx.beginPath(); ctx.roundRect(x, y, pw, 54, 8); ctx.fill();
       ctx.strokeStyle = f.color; ctx.lineWidth = 2; ctx.stroke();
-      text(f.name + "  ·  " + HEROES[f.heroId].name, x + 8, y + 16, 12, f.color, "left");
+      text(f.name + (together && isMine(f) ? " (you)" : "") + "  ·  " + HEROES[f.heroId].name, x + 8, y + 16, 12, f.color, "left");
       const frac = Math.max(0, f.health) / B.health;
       ctx.fillStyle = "rgba(0,0,0,0.5)";
       ctx.fillRect(x + 8, y + 22, pw - 16, 14);
@@ -691,7 +855,7 @@
     if (F.paused) {
       ctx.fillStyle = "rgba(10, 14, 40, 0.72)"; ctx.fillRect(0, 0, WIDTH, HEIGHT);
       text("PAUSED", WIDTH / 2, 190, 54, "#ffe45e");
-      text("P to keep fighting  ·  N to quit to the setup screen", WIDTH / 2, 235, 18, "#eef0ff");
+      text(isHost() ? "P to keep fighting  ·  N to quit to the setup screen" : "The host paused the game", WIDTH / 2, 235, 18, "#eef0ff");
     }
   }
 
@@ -709,8 +873,8 @@
     ctx.fillStyle = "rgba(10, 14, 40, 0.92)"; ctx.fillRect(0, 0, WIDTH, HEIGHT);
     text("CHOOSE A MODE", WIDTH / 2, 62, 40, "#ffe45e");
     const cards = [
-      ["ADVENTURE", "Run the course, fight the bosses. Play Together works here.", "#6fa8ff"],
-      ["FREE FIGHT", "Smash-style battle on one of 5 arenas.", "#ff7a7a"],
+      ["ADVENTURE", "Run the course and fight the bosses. 1 to 4 players.", "#6fa8ff"],
+      ["FREE FIGHT", "Smash-style battle on one of 5 arenas. 1 to 4 players.", "#ff7a7a"],
       ["TOURNAMENT", "Coming soon!", "#777"],
     ];
     cards.forEach((c, i) => {
@@ -721,7 +885,7 @@
       text(c[0], 150, y + 38, 28, c[2], "left");
       text(c[1], 150, y + 66, 15, "#cfd4f5", "left");
     });
-    text("↑ ↓ to choose        Enter to go", WIDTH / 2, 420, 18, "#eef0ff");
+    text(isHost() ? "↑ ↓ to choose        Enter to go" : "The host is choosing...", WIDTH / 2, 420, 18, "#eef0ff");
   }
 
   function drawArenaPreview(A, x, y, w) {
@@ -762,32 +926,59 @@
     // right side: the arena, and who is fighting
     drawArenaPreview(A, 500, 78, 270);
     text(A.tag, 635, 78 + 152 + 20, 14, "#cfd4f5");
-    const ids = [HERO_IDS[settings.hero]];
+    const ids = together ? [] : [HERO_IDS[settings.hero]];
     for (let i = 0; i < settings.count; i++) ids.push(HERO_IDS[settings.opp[i]]);
     ids.forEach((id, i) => {
       const cx = 500 + 270 / (ids.length * 2) * (1 + i * 2);
+      const label = together ? "CPU " + (i + 1) : i === 0 ? "You" : "CPU " + i;
       drawPreviewHero(id, cx, 350, 1.4);
-      text(i === 0 ? "You" : "CPU " + i, cx, 372, 13, COLORS[i]);
+      text(label, cx, 372, 13, COLORS[together ? (humanCount() + i) % 4 : i]);
     });
-    text("↑ ↓ pick a row    ← → change it    Enter to fight    N to go back", WIDTH / 2, 438, 15, "#eef0ff");
+    if (together) text(humanCount() + " player" + (humanCount() === 1 ? "" : "s") + " + " + settings.count + " computer" + (settings.count === 1 ? "" : "s"), 635, 300, 15, "#ffffff");
+    text(isHost() ? "↑ ↓ pick a row    ← → change it    Enter " + (together ? "to pick heroes" : "to fight") + "    N to go back" : "The host is choosing the arena...", WIDTH / 2, 438, 15, "#eef0ff");
+  }
+
+  function drawPick() {
+    ctx.fillStyle = "rgba(10, 14, 40, 0.94)"; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    text("PICK YOUR HEROES", WIDTH / 2, 48, 36, "#ffe45e");
+    const rows = isHost() ? heroes.map((h) => [h.id, (picks[h.id] || { idx: 0 }).idx, !!(picks[h.id] && picks[h.id].ready)]) : pickView;
+    rows.forEach(([id, idx, ready], i) => {
+      const person = heroes.find((h) => h.id === id);
+      const y = 76 + i * 76, mine = id === net.myId;
+      ctx.fillStyle = mine ? "#2a3168" : "#161a3a";
+      ctx.beginPath(); ctx.roundRect(30, y, 440, 68, 10); ctx.fill();
+      if (mine) { ctx.strokeStyle = "#ffe45e"; ctx.lineWidth = 3; ctx.stroke(); }
+      drawPreviewHero(HERO_IDS[idx], 70, y + 62, 1.1);
+      text(person ? person.name : "Player", 110, y + 28, 18, person ? person.color : "#ffffff", "left");
+      text((mine ? "◀  " : "") + HEROES[HERO_IDS[idx]].name + (mine ? "  ▶" : ""), 110, y + 54, 16, "#ffffff", "left");
+      text(ready ? "✓ READY" : "...", 456, y + 40, 16, ready ? "#7dff9a" : "#cfd4f5", "right");
+    });
+    const A = ARENAS[settings.arena];
+    drawArenaPreview(A, 500, 78, 270);
+    text(A.name + ": " + A.tag, 635, 78 + 152 + 20, 14, "#cfd4f5");
+    text(settings.count + " computer" + (settings.count === 1 ? "" : "s") + ", " + LEVELS[settings.level].name, 635, 270, 15, "#ffffff");
+    text("← →  or  1-5  to choose your hero        Enter  when you're ready", WIDTH / 2, 438, 15, "#eef0ff");
   }
 
   function drawOver() {
     const F = fight;
     ctx.fillStyle = "rgba(10, 14, 40, 0.78)"; ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    const won = F.winner && F.winner.human;
+    const won = F.winner && isMine(F.winner);
     text(won ? "YOU WIN!" : F.winner ? F.winner.name + " WINS" : "KNOCK-OUT", WIDTH / 2, 130, 56, won ? "#7dff9a" : "#ff7a7a");
-    const you = F.fighters[0];
+    const you = F.fighters.find(isMine) || F.fighters[0];
     text("Damage you dealt: " + Math.round(you.dealt), WIDTH / 2, 190, 20, "#eef0ff");
     text("Your lives left: " + you.lives + " of " + B.lives, WIDTH / 2, 222, 20, "#eef0ff");
     text("Match time: " + Math.floor(F.time / 60) + ":" + String(Math.floor(F.time % 60)).padStart(2, "0"), WIDTH / 2, 254, 20, "#eef0ff");
-    text("Enter: fight again     N: change the setup", WIDTH / 2, 330, 20, "#ffe45e");
+    text(isHost() ? "Enter: fight again     N: change the setup" : "Waiting for the host...", WIDTH / 2, 330, 20, "#ffe45e");
   }
 
   function draw() {
     if (state === "mode" || state === "bsetup") {
       ctx.save(); ctx.clearRect(0, 0, WIDTH, HEIGHT); camera = 0; drawBackground(); ctx.restore();
       if (state === "mode") drawModeScreen(); else drawSetup();
+    } else if (state === "bpick") {
+      ctx.save(); ctx.clearRect(0, 0, WIDTH, HEIGHT); camera = 0; drawBackground(); ctx.restore();
+      drawPick();
     } else if (fight) {
       drawFight();
       if (state === "bover") drawOver();
@@ -798,7 +989,7 @@
   // 10. HOOKS for game.js
   // -------------------------------------------------------------------------
   window.Brawl = {
-    owns, key, update, draw,
+    owns, key, update, draw, snapshot, apply, event, updateClient, teamChanged,
     debug: { settings, ARENAS, MOVES, LEVELS, B, get fight() { return fight; }, startFight },
   };
 })();

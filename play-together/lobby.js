@@ -22,7 +22,7 @@ const GAMES = [
     title: "Thunder Hero",
     page: "../thunder-hero/index.html",
     picture: "../thumbs/thunder-hero/1.jpg",
-    info: "2 to 4 players. Everyone picks a hero and runs the level together. Revive a fallen friend!",
+    info: "2 to 4 players. Adventure: run the level together and revive fallen friends. Or Free Fight: battle each other!",
   },
 ];
 
