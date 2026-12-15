@@ -146,6 +146,7 @@ const ENEMY_TYPES = {
 };
 const ENEMY_KINDS = Object.keys(ENEMY_TYPES);
 const ENEMY_SHOT_SPEED = 230;
+const STAGE_RAMP = 0.06;         // every stage, enemies move this much faster (and turrets fire a bit sooner)
 
 // ---------------------------------------------------------------------------
 // 2. THE LEVEL: a list of things, in order from left to right.
@@ -721,6 +722,7 @@ function placeEnemies(fromX) {
           kind, x: ex, y: T.fly ? GROUND - 105 - (i % 2) * 30 : GROUND - T.h, w: T.w, h: T.h, hp: T.hp,
           dir: i % 2 ? 1 : -1, home: ex, baseY: T.fly ? GROUND - 105 - (i % 2) * 30 : GROUND - T.h,
           t: roll * 10 + i, inv: 0, cd: 1.2 + spacing, flash: 0, dead: false,
+          stage: arenas.filter((a) => a.right <= ex).length,    // how far along the course: tougher later
         });
       }
     }
@@ -930,17 +932,18 @@ function updateEnemies(dt) {
       if (target) e.dir = target.x + target.w / 2 < e.x + e.w / 2 ? -1 : 1;
       e.cd -= dt;
       if (target && e.cd <= 0 && Math.abs(target.x - e.x) < 460 && e.x > camera && e.x < camera + WIDTH) {
-        e.cd = 2.4;
+        e.cd = Math.max(1.2, 2.6 - 0.12 * (e.stage || 0));      // turrets fire sooner in later worlds
         const sx = e.x + e.w / 2 + e.dir * 18, sy = e.y + 14;
         const dx = target.x + target.w / 2 - sx, dy = target.y + 20 - sy;
         const len = Math.max(1, Math.hypot(dx, dy));
-        if (enemyShots.length < 16) enemyShots.push({ x: sx, y: sy, vx: (dx / len) * ENEMY_SHOT_SPEED, vy: (dy / len) * ENEMY_SHOT_SPEED * 0.6, life: 3 });
+        const fast = ENEMY_SHOT_SPEED * (1 + 0.03 * (e.stage || 0));
+        if (enemyShots.length < 16) enemyShots.push({ x: sx, y: sy, vx: (dx / len) * fast, vy: (dy / len) * fast * 0.6, life: 3 });
         sounds.dash();
       }
       continue;
     }
     const oldX = e.x;
-    e.x += e.dir * T.speed * dt;
+    e.x += e.dir * T.speed * (1 + STAGE_RAMP * (e.stage || 0)) * dt;
     if (T.fly) e.y = e.baseY + Math.sin(e.t * 3) * 28;
     if (Math.abs(e.x - e.home) > T.range || (!T.fly && enemyBlocked(e))) {
       e.x = oldX;
@@ -4439,33 +4442,191 @@ function drawPlat(s) {
 // ---------------------------------------------------------------------------
 // 9. DRAWING THE WORLD
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// WORLDS: each stage of the course looks like the boss waiting at its end. A theme is a few colors and a few
+// shapes: the sky, a sun/moon/planet, far-away scenery, nearer scenery, the ground, and floating bits in the air.
+//   sky: [top, bottom]   orb: [kind, color]   far: [shape, color, accent]   mid: [shape, color, accent]
+//   ground: [grass, grass2, dirt, dirt2]   amb: [kind, color]   cloud: color
+// Add a theme by copying one, and point a boss at it in THEME_OF_BOSS.
+// ---------------------------------------------------------------------------
+const THEMES = {
+  meadow:   { name: "Sunny Meadow",      sky: ["#3a7bd5", "#a9dcff"], orb: ["sun", "#fff6b0"],    far: ["mountains", "#7a9fd1"],          mid: ["trees", "#4d8a4a", "#3f7a3f"],   ground: ["#58b947", "#6ccf58", "#8a5a2b", "#74481f"], amb: ["none"],                     cloud: "rgba(255,255,255,0.85)" },
+  gears:    { name: "Gear Works",        sky: ["#7a6a5a", "#e0b27a"], orb: ["sun", "#ffd9a0"],    far: ["factory", "#6b5b4e"],            mid: ["pipes", "#4a4038", "#d98b2b"],   ground: ["#8a8f98", "#a5aab3", "#4d4f57", "#3b3d44"], amb: ["smoke", "rgba(60,55,50,0.35)"], cloud: "rgba(200,190,180,0.6)" },
+  peaks:    { name: "Titan Peaks",       sky: ["#5a4a9a", "#c9b8ff"], orb: ["sun", "#ffe9c9"],    far: ["jagged", "#6d5cae", "#ffffff"],  mid: ["rocks", "#3a3f6b", "#2c3157"],   ground: ["#9aa7c7", "#b9c4de", "#6d6a85", "#57546d"], amb: ["snow", "#ffffff"],          cloud: "rgba(255,255,255,0.7)" },
+  lab:      { name: "Tinker Lab",        sky: ["#0f3d4a", "#2fa7a0"], orb: ["none"],             far: ["skyline", "#14566a", "#7ff3ff"], mid: ["pipes", "#0d3440", "#3ad6d0"],   ground: ["#3b5b66", "#4d7280", "#1f3a44", "#162d36"], amb: ["sparks", "#7ff3ff"],         cloud: "rgba(127,243,255,0.15)" },
+  harbor:   { name: "Harbor Docks",      sky: ["#1b2a5a", "#f4a261"], orb: ["sun", "#ffcf8a"],    far: ["cranes", "#223a6b"],             mid: ["posts", "#3b2a1f", "#6b4a2a"],   ground: ["#7a5a3a", "#8e6b46", "#4b3522", "#3a281a"], amb: ["bubbles", "rgba(255,255,255,0.5)"], cloud: "rgba(255,220,190,0.5)" },
+  swamp:    { name: "Toxic Swamp",       sky: ["#2f4a1e", "#a8d84a"], orb: ["moon", "#e9ffb0"],   far: ["dunes", "#3f6b2a"],              mid: ["deadtrees", "#2a3d1a", "#1f2e12"], ground: ["#5d7a2a", "#7a9a33", "#4a3a22", "#382c19"], amb: ["bubbles", "rgba(190,255,90,0.6)"], cloud: "rgba(180,220,90,0.35)" },
+  carnival: { name: "Carnival Night",    sky: ["#1a1040", "#6a2c8a"], orb: ["moon", "#fff3c4"],   far: ["tents", "#3a1f66", "#ff5d8f"],   mid: ["lamps", "#ffd23f", "#2a1a50"],   ground: ["#7a3fb0", "#9a5fd0", "#3a2060", "#2c184b"], amb: ["stars", "#ffffff"],         cloud: "rgba(200,160,255,0.25)" },
+  forest:   { name: "Deep Forest",       sky: ["#0f3a1e", "#7fc76a"], orb: ["sun", "#e7ffb8"],    far: ["pines", "#1c5a2b"],              mid: ["trunks", "#2a1d10", "#1c4a24"],  ground: ["#2f7a34", "#46a04a", "#4a3220", "#382416"], amb: ["leaves", "#9be36a"],         cloud: "rgba(220,255,200,0.3)" },
+  jungle:   { name: "Spore Jungle",      sky: ["#3a0f4a", "#6ae0a0"], orb: ["moon", "#d8ffef"],   far: ["mushrooms", "#5a2a7a", "#ff6ad0"], mid: ["vines", "#1f5a3a", "#7dffb0"], ground: ["#3aa86a", "#5be08a", "#3a2050", "#2c1840"], amb: ["spores", "#b8ffd8"],         cloud: "rgba(255,170,230,0.25)" },
+  volcano:  { name: "Volcano Ridge",     sky: ["#3a0d0d", "#ff7a3a"], orb: ["sun", "#ffcf5a"],    far: ["jagged", "#5a1a14", "#ff6a2a"],  mid: ["rocks", "#2a0f0c", "#7a2a1a"],   ground: ["#6b4a3a", "#8a5a44", "#3a1a14", "#2c120e"], amb: ["embers", "#ffb347"],         cloud: "rgba(80,40,30,0.45)" },
+  orbit:    { name: "Orbit Station",     sky: ["#050514", "#1d1d5a"], orb: ["planet", "#6a8cff"], far: ["planets", "#2a2a7a", "#ff8ad0"],  mid: ["pylons", "#2a3a6a", "#7fe3ff"],  ground: ["#4a5a8a", "#6a7aaa", "#222a50", "#181e3c"], amb: ["stars", "#ffffff"],         cloud: "rgba(0,0,0,0)" },
+  graves:   { name: "Haunted Graveyard", sky: ["#1a1030", "#5a4a7a"], orb: ["moon", "#f2eaff"],   far: ["spires", "#2a1e45"],             mid: ["tombs", "#241a38", "#6a5a8a"],   ground: ["#4a3a66", "#5e4a80", "#2a2038", "#1e1628"], amb: ["mist", "rgba(200,190,230,0.25)"], cloud: "rgba(150,130,190,0.35)" },
+  clock:    { name: "Clock Tower",       sky: ["#6a3a1a", "#ffd27a"], orb: ["sun", "#fff1c4"],    far: ["clocks", "#8a5a2a", "#ffe9a8"],  mid: ["cogs", "#5a3a1a", "#e0a43a"],    ground: ["#b88a3a", "#d4a64a", "#6a4a22", "#52381a"], amb: ["sparks", "#ffe9a8"],         cloud: "rgba(255,230,170,0.4)" },
+  gate:     { name: "The Dark Gate",     sky: ["#05020c", "#2a0f4a"], orb: ["none"],             far: ["spires", "#14082a"],             mid: ["crystals", "#1a0a33", "#a55bff"], ground: ["#2a1a3a", "#3e2a56", "#150c22", "#0f0818"], amb: ["embers", "#c58bff"],         cloud: "rgba(0,0,0,0)" },
+};
+// Which world each boss's stage uses (a stage is the stretch of course leading up to that boss).
+const THEME_OF_BOSS = {
+  spikeshell: "meadow", gearhead: "gears", titan: "peaks", tinker: "lab", octopus: "harbor", toxin: "swamp",
+  trickster: "carnival", greenhood: "forest", poison: "jungle", redmenace: "volcano", wormhole: "orbit",
+  necro: "graves", chrono: "clock", tenebrax: "gate",
+};
+
+// Which stage is this spot of the course in? (0 = before the first boss.) Stage n ends where boss n's arena ends.
+function stageAt(x) {
+  let n = 0;
+  for (const a of arenas) if (x >= a.right) n++;
+  return Math.min(n, Math.max(0, arenas.length - 1));
+}
+function themeOfStage(n) {
+  const arena = arenas[Math.min(n, arenas.length - 1)];
+  return THEMES[arena ? THEME_OF_BOSS[arena.kind] : "meadow"] || THEMES.meadow;
+}
+function mixColor(a, b, t) {                    // blend two "#rrggbb" colors
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const ch = (shift) => Math.round(((pa >> shift) & 255) * (1 - t) + ((pb >> shift) & 255) * t);
+  return "rgb(" + ch(16) + "," + ch(8) + "," + ch(0) + ")";
+}
+// The theme to draw now. Near the border between two stages the sky and ground colors fade from one to the next.
+function currentTheme() {
+  const cx = camera + WIDTH / 2;
+  const n = stageAt(cx), theme = themeOfStage(n);
+  const next = n + 1 < arenas.length ? themeOfStage(n + 1) : theme;
+  const border = n + 1 < arenas.length ? arenas[n].right : Infinity;
+  const t = Math.max(0, Math.min(1, (cx - (border - 260)) / 260));
+  if (theme === next || t <= 0) return { theme, sky: theme.sky, ground: theme.ground, stage: n };
+  const sky = [mixColor(theme.sky[0], next.sky[0], t), mixColor(theme.sky[1], next.sky[1], t)];
+  const ground = theme.ground.map((c, i) => mixColor(c, next.ground[i], t));
+  return { theme: t > 0.5 ? next : theme, sky, ground, stage: t > 0.5 ? n + 1 : n };
+}
+
+const hashOf = (i) => Math.abs((i * 2654435761) >>> 0) % 1000 / 1000;     // the same "random" number for the same i
+
+function drawFarLayer(kind, c1, c2) {
+  const step = 260, off = (camera * 0.2) % step;
+  for (let i = -1; i < 5; i++) {
+    const idx = i + Math.floor(camera * 0.2 / step), x = i * step - off, r = hashOf(idx);
+    ctx.fillStyle = c1;
+    if (kind === "mountains" || kind === "jagged") {
+      const h = (kind === "jagged" ? 190 : 150) + r * 40;
+      ctx.beginPath(); ctx.moveTo(x, GROUND); ctx.lineTo(x + step * 0.45, GROUND - h);
+      if (kind === "jagged") { ctx.lineTo(x + step * 0.55, GROUND - h * 0.8); ctx.lineTo(x + step * 0.7, GROUND - h * 0.95); }
+      ctx.lineTo(x + step, GROUND); ctx.fill();
+      if (c2) { ctx.fillStyle = c2; ctx.beginPath(); ctx.moveTo(x + step * 0.45 - 14, GROUND - h + 22); ctx.lineTo(x + step * 0.45, GROUND - h); ctx.lineTo(x + step * 0.45 + 16, GROUND - h + 26); ctx.fill(); }
+    } else if (kind === "skyline" || kind === "factory") {
+      for (let k = 0; k < 3; k++) {
+        const bw = 56 + hashOf(idx * 3 + k) * 30, bh = 90 + hashOf(idx * 5 + k) * 110, bx = x + k * 86;
+        ctx.fillStyle = c1; ctx.fillRect(bx, GROUND - bh, bw, bh);
+        if (kind === "factory") { ctx.fillRect(bx + bw - 16, GROUND - bh - 40, 12, 40); }
+        else if (c2) { ctx.fillStyle = c2; for (let wy = GROUND - bh + 10; wy < GROUND - 10; wy += 16) for (let wx = bx + 8; wx < bx + bw - 8; wx += 14) if (hashOf(wx * 7 + wy) > 0.45) ctx.fillRect(wx, wy, 6, 8); }
+      }
+    } else if (kind === "cranes") {
+      ctx.fillRect(x + 40, GROUND - 190, 10, 190); ctx.fillRect(x + 40, GROUND - 190, 150, 8); ctx.fillRect(x + 176, GROUND - 190, 4, 70);
+    } else if (kind === "dunes") {
+      ctx.beginPath(); ctx.arc(x + 130, GROUND + 60, 150 + r * 40, Math.PI, 0); ctx.fill();
+    } else if (kind === "tents") {
+      ctx.beginPath(); ctx.moveTo(x + 20, GROUND); ctx.lineTo(x + 120, GROUND - 110 - r * 40); ctx.lineTo(x + 220, GROUND); ctx.fill();
+      ctx.fillStyle = c2; ctx.fillRect(x + 118, GROUND - 150 - r * 40, 3, 40); ctx.beginPath(); ctx.moveTo(x + 121, GROUND - 150 - r * 40); ctx.lineTo(x + 145, GROUND - 142 - r * 40); ctx.lineTo(x + 121, GROUND - 134 - r * 40); ctx.fill();
+    } else if (kind === "pines") {
+      for (let k = 0; k < 3; k++) { const px = x + k * 80, ph = 100 + hashOf(idx * 7 + k) * 80;
+        ctx.beginPath(); ctx.moveTo(px, GROUND); ctx.lineTo(px + 34, GROUND - ph); ctx.lineTo(px + 68, GROUND); ctx.fill(); }
+    } else if (kind === "mushrooms") {
+      ctx.fillRect(x + 120, GROUND - 90, 24, 90); ctx.fillStyle = c2 || c1;
+      ctx.beginPath(); ctx.ellipse(x + 132, GROUND - 90, 66, 34, 0, Math.PI, 0); ctx.fill();
+    } else if (kind === "planets") {
+      ctx.fillStyle = c1; ctx.beginPath(); ctx.arc(x + 130, GROUND - 140 - r * 60, 30 + r * 40, 0, 7); ctx.fill();
+      ctx.strokeStyle = c2; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x + 130, GROUND - 140 - r * 60, 56 + r * 40, 12, -0.3, 0, 7); ctx.stroke();
+    } else if (kind === "spires") {
+      for (let k = 0; k < 2; k++) { const sx = x + 30 + k * 120, sh = 150 + hashOf(idx * 11 + k) * 90;
+        ctx.fillRect(sx, GROUND - sh, 22, sh); ctx.beginPath(); ctx.moveTo(sx - 5, GROUND - sh); ctx.lineTo(sx + 11, GROUND - sh - 46); ctx.lineTo(sx + 27, GROUND - sh); ctx.fill(); }
+    } else if (kind === "clocks") {
+      const cy = GROUND - 150 - r * 50;
+      ctx.beginPath(); ctx.arc(x + 130, cy, 62, 0, 7); ctx.fill();
+      ctx.strokeStyle = c2; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x + 130, cy, 52, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + 130, cy); ctx.lineTo(x + 130, cy - 38); ctx.moveTo(x + 130, cy); ctx.lineTo(x + 130 + 26, cy + 8); ctx.stroke();
+    }
+  }
+}
+
+function drawMidLayer(kind, c1, c2) {
+  const step = 170, off = (camera * 0.55) % step;
+  for (let i = -1; i < 7; i++) {
+    const idx = i + Math.floor(camera * 0.55 / step), x = i * step - off, r = hashOf(idx + 50);
+    ctx.fillStyle = c1;
+    if (kind === "trees") {
+      ctx.fillRect(x + 14, GROUND - 40, 8, 40); ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(x + 18, GROUND - 52, 24, 0, 7); ctx.fill();
+    } else if (kind === "pipes") {
+      ctx.fillRect(x + 20, GROUND - 60 - r * 40, 14, 60 + r * 40); ctx.fillStyle = c2; ctx.fillRect(x + 17, GROUND - 40, 20, 6); ctx.fillRect(x + 17, GROUND - 20, 20, 6);
+    } else if (kind === "posts") {
+      ctx.fillRect(x + 20, GROUND - 46, 9, 46); ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(x + 24, GROUND - 48, 8, 0, 7); ctx.fill();
+    } else if (kind === "deadtrees") {
+      ctx.fillRect(x + 22, GROUND - 64, 7, 64); ctx.beginPath(); ctx.moveTo(x + 26, GROUND - 44); ctx.lineTo(x + 6, GROUND - 66); ctx.lineTo(x + 10, GROUND - 68); ctx.lineTo(x + 28, GROUND - 52); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x + 26, GROUND - 52); ctx.lineTo(x + 46, GROUND - 76); ctx.lineTo(x + 42, GROUND - 78); ctx.lineTo(x + 24, GROUND - 58); ctx.fill();
+    } else if (kind === "lamps") {
+      ctx.fillStyle = c2; ctx.fillRect(x + 22, GROUND - 70, 5, 70); ctx.fillStyle = c1;
+      ctx.beginPath(); ctx.arc(x + 24, GROUND - 74, 9, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(255,210,63,0.18)"; ctx.beginPath(); ctx.arc(x + 24, GROUND - 74, 24, 0, 7); ctx.fill();
+    } else if (kind === "trunks") {
+      ctx.fillRect(x + 10, GROUND - 120 - r * 70, 18, 120 + r * 70); ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(x + 19, GROUND - 120 - r * 70, 26, 0, 7); ctx.fill();
+    } else if (kind === "vines") {
+      ctx.strokeStyle = c1; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x + 24, GROUND); ctx.quadraticCurveTo(x + 4, GROUND - 40, x + 30, GROUND - 70 - r * 20); ctx.stroke();
+      ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(x + 30, GROUND - 72 - r * 20, 7, 0, 7); ctx.fill();
+    } else if (kind === "rocks") {
+      ctx.beginPath(); ctx.ellipse(x + 30, GROUND - 4, 34 + r * 16, 24 + r * 12, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = c2; ctx.beginPath(); ctx.ellipse(x + 40, GROUND - 4, 18, 12, 0, Math.PI, 0); ctx.fill();
+    } else if (kind === "pylons") {
+      ctx.fillRect(x + 22, GROUND - 90 - r * 40, 6, 90 + r * 40); ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(x + 25, GROUND - 92 - r * 40, 5, 0, 7); ctx.fill();
+    } else if (kind === "tombs") {
+      ctx.beginPath(); ctx.moveTo(x + 14, GROUND); ctx.lineTo(x + 14, GROUND - 34); ctx.arc(x + 26, GROUND - 34, 12, Math.PI, 0); ctx.lineTo(x + 38, GROUND); ctx.fill();
+      ctx.fillStyle = c2; ctx.fillRect(x + 25, GROUND - 40, 2, 14); ctx.fillRect(x + 20, GROUND - 35, 12, 2);
+    } else if (kind === "cogs") {
+      ctx.beginPath(); ctx.arc(x + 30, GROUND + 4, 30, Math.PI, 0); ctx.fill(); ctx.strokeStyle = c2; ctx.lineWidth = 4;
+      for (let k = 0; k < 7; k++) { const a = Math.PI + k * 0.52; ctx.beginPath(); ctx.moveTo(x + 30 + Math.cos(a) * 26, GROUND + 4 + Math.sin(a) * 26); ctx.lineTo(x + 30 + Math.cos(a) * 36, GROUND + 4 + Math.sin(a) * 36); ctx.stroke(); }
+    } else if (kind === "crystals") {
+      ctx.beginPath(); ctx.moveTo(x + 14, GROUND); ctx.lineTo(x + 24, GROUND - 56 - r * 30); ctx.lineTo(x + 36, GROUND); ctx.fill();
+      ctx.fillStyle = c2; ctx.globalAlpha = 0.5 + 0.2 * Math.sin(clock * 3 + idx); ctx.beginPath(); ctx.moveTo(x + 24, GROUND - 56 - r * 30); ctx.lineTo(x + 30, GROUND - 20); ctx.lineTo(x + 22, GROUND - 6); ctx.fill(); ctx.globalAlpha = 1;
+    }
+  }
+}
+
+// Little things drifting through the air (drawn from the clock, so nothing needs saving).
+function drawAmbient(kind, color) {
+  if (kind === "none") return;
+  const count = kind === "stars" ? 40 : 22;
+  ctx.fillStyle = color;
+  for (let i = 0; i < count; i++) {
+    const r1 = hashOf(i + 3), r2 = hashOf(i + 99), r3 = hashOf(i + 400);
+    let x = (r1 * WIDTH * 1.2 - camera * (0.1 + r3 * 0.3)) % (WIDTH * 1.2); if (x < 0) x += WIDTH * 1.2;
+    let y = r2 * GROUND;
+    if (kind === "stars") { ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(clock * 2 + i)); ctx.fillRect(x, y * 0.8, 2, 2); ctx.globalAlpha = 1; continue; }
+    const t = clock * (20 + r3 * 40);
+    if (kind === "embers" || kind === "sparks" || kind === "spores" || kind === "bubbles") y = (GROUND - ((t + r2 * GROUND) % GROUND));
+    if (kind === "snow" || kind === "leaves") y = (t + r2 * GROUND) % GROUND;
+    if (kind === "smoke" || kind === "mist") { ctx.beginPath(); ctx.arc(x, GROUND - 20 - r2 * 40, 30 + r3 * 30, 0, 7); ctx.fill(); continue; }
+    x += Math.sin(clock + i) * 12;
+    ctx.fillRect(x, y, kind === "snow" ? 3 : 2.5, kind === "snow" ? 3 : 2.5);
+  }
+}
+
 function drawBackground() {
   if (currentArena && currentArena.kind === "tenebrax") { drawDarkDimension(); return; }   // the final fight
+  const T = currentTheme(), th = T.theme;
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
-  sky.addColorStop(0, "#3a7bd5");
-  sky.addColorStop(1, "#a9dcff");
+  sky.addColorStop(0, T.sky[0]);
+  sky.addColorStop(1, T.sky[1]);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-  // Sun
-  ctx.fillStyle = "#fff6b0";
-  ctx.beginPath();
-  ctx.arc(660, 70, 36, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Far mountains move slowly (camera * 0.2) to feel far away.
-  ctx.fillStyle = "#7a9fd1";
-  for (let i = -1; i < 7; i++) {
-    const x = i * 260 - (camera * 0.2) % 260;
-    ctx.beginPath();
-    ctx.moveTo(x, GROUND);
-    ctx.lineTo(x + 130, GROUND - 150 - (i % 3) * 25);
-    ctx.lineTo(x + 260, GROUND);
-    ctx.fill();
+  const orb = th.orb;                              // sun, moon or planet
+  if (orb[0] !== "none") {
+    ctx.fillStyle = orb[1];
+    ctx.beginPath(); ctx.arc(660, 70, orb[0] === "planet" ? 54 : 36, 0, Math.PI * 2); ctx.fill();
+    if (orb[0] === "moon") { ctx.fillStyle = "rgba(0,0,0,0.12)"; ctx.beginPath(); ctx.arc(648, 62, 9, 0, 7); ctx.arc(670, 82, 6, 0, 7); ctx.fill(); }
+    if (orb[0] === "planet") { ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(660, 70, 86, 16, -0.3, 0, 7); ctx.stroke(); }
   }
+  if (th.amb[0] === "stars") drawAmbient("stars", th.amb[1]);
 
-  // Clouds drift a bit faster than the mountains.
-  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  drawFarLayer(th.far[0], th.far[1], th.far[2]);
+
+  ctx.fillStyle = th.cloud;                        // clouds drift a bit faster than the far scenery
   for (let i = -1; i < 6; i++) {
     const x = i * 220 - (camera * 0.4) % 220 + 40;
     const y = 50 + (i * 37 % 70);
@@ -4476,30 +4637,46 @@ function drawBackground() {
     ctx.fill();
   }
 
-  // Little background trees (just for looks: you can't touch these).
-  for (let i = -1; i < 9; i++) {
-    const x = i * 170 - (camera * 0.55) % 170;
-    ctx.fillStyle = "#4d8a4a";
-    ctx.fillRect(x + 14, GROUND - 40, 8, 40);
-    ctx.fillStyle = "#3f7a3f";
-    ctx.beginPath();
-    ctx.arc(x + 18, GROUND - 52, 24, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  drawMidLayer(th.mid[0], th.mid[1], th.mid[2]);   // scenery you can't touch
+  if (th.amb[0] !== "stars") drawAmbient(th.amb[0], th.amb[1]);
+}
+
+// "WORLD 3: TITAN PEAKS" slides in when you cross into a new stage.
+let shownStage = -1, bannerAt = -99;
+function drawWorldBanner() {
+  const n = stageAt(camera + WIDTH / 2);
+  if (state !== "play") { shownStage = -1; return; }
+  if (n !== shownStage) { shownStage = n; bannerAt = clock; }
+  const age = clock - bannerAt;
+  if (age > 3.2) return;
+  const alpha = Math.min(1, age * 3, (3.2 - age) * 2);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  ctx.fillRect(WIDTH / 2 - 190, 96, 380, 54);
+  ctx.fillStyle = "#ffe45e";
+  ctx.font = "bold 13px system-ui";
+  ctx.fillText("WORLD " + (n + 1) + " OF " + arenas.length, WIDTH / 2, 116);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 24px system-ui";
+  ctx.fillText(themeOfStage(n).name.toUpperCase(), WIDTH / 2, 142);
+  ctx.restore();
 }
 
 function drawGround() {
-  ctx.fillStyle = "#58b947";
+  const g = currentTheme().ground;
+  ctx.fillStyle = g[0];
   ctx.fillRect(0, GROUND, WIDTH, 14);
-  ctx.fillStyle = "#8a5a2b";
+  ctx.fillStyle = g[2];
   ctx.fillRect(0, GROUND + 14, WIDTH, HEIGHT - GROUND);
-  ctx.fillStyle = "#74481f";
+  ctx.fillStyle = g[3];
   for (let i = -1; i < 20; i++) {
     const x = i * 60 - camera % 60;
     ctx.fillRect(x + 10, GROUND + 34, 18, 8);
     ctx.fillRect(x + 36, GROUND + 56, 14, 7);
   }
-  ctx.fillStyle = "#6ccf58";
+  ctx.fillStyle = g[1];
   for (let i = -1; i < 40; i++) {
     const x = i * 30 - camera % 30;
     ctx.fillRect(x + 4, GROUND - 3, 4, 3);
@@ -5141,13 +5318,13 @@ function draw() {
   ctx.save();
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   drawBackground();
+  drawGround();                  // the ground is drawn across the whole screen (it works out its own scrolling)
 
   // Shift the world left by the camera, plus a little shake after a hit.
   const sx = shake > 0 ? (Math.random() - 0.5) * 8 : 0;
   const sy = shake > 0 ? (Math.random() - 0.5) * 8 : 0;
   ctx.save();
   ctx.translate(-Math.round(camera) + sx, sy);
-  drawGround();
   drawPole();
   drawThings();
   for (const e of enemies) drawEnemy(e);
@@ -5171,6 +5348,7 @@ function draw() {
 
   drawFinisherScreenFx();
 
+  if (arenas.length) drawWorldBanner();
   if (player && state !== "title" && state !== "select") { drawHud(); drawBossBar(); drawPowerHud(); drawHotbar(); drawFinisherHud(); }
   drawOverlays();
   ctx.restore();
