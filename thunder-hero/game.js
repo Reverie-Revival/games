@@ -4719,6 +4719,22 @@ function drawGem(g) {
   ctx.restore();
 }
 
+// Iron Spark's picture: a 3D model made in Blender, saved as two pictures (standing and firing).
+// Until the pictures finish loading, the old drawn body is used, so nothing ever goes missing.
+const IRON_ART = { idle: null, fire: null };
+if (typeof Image !== "undefined") {          // (the terminal test runs have no pictures)
+  IRON_ART.idle = new Image(); IRON_ART.idle.src = "art/iron-spark-idle.png";
+  IRON_ART.fire = new Image(); IRON_ART.fire.src = "art/iron-spark-fire.png";
+}
+function drawIronArt(p) {
+  const img = p.rCD > 0 && !p.preview ? IRON_ART.fire : IRON_ART.idle;
+  if (!img || !img.complete || !img.naturalWidth) return false;
+  const k = 62 / 280;                       // picture is 180x280; draw it about 62 game pixels tall
+  const bob = p.onGround && Math.abs(p.vx) > 40 ? Math.abs(Math.sin(clock * 16)) * -2 : 0;   // little run bounce
+  ctx.drawImage(img, -88 * k, -14.5 + bob, 180 * k, 280 * k);
+  return true;
+}
+
 function drawHero(p = player) {
   drawWebAndFlight(p);
   if (p.inv > 0 && Math.floor(p.inv * 12) % 2 === 0) return;   // blink when hurt
@@ -4734,7 +4750,8 @@ function drawHero(p = player) {
   if (p.rot) { ctx.translate(0, 22); ctx.rotate(p.rot); ctx.translate(0, -22); }   // flips and spins
 
   if (p.fin && p.fin.type === "barrage") drawFinisherGear(p);   // Iron Spark's rails unfold
-  drawHeroBody(p, HEROES[heroId].look, moving, step);
+  const ironArt = heroId === "iron" && drawIronArt(p);
+  if (!ironArt) drawHeroBody(p, HEROES[heroId].look, moving, step);
 
   // Hammer: held up high while slamming, otherwise held out in front.
   ctx.save();
@@ -4752,7 +4769,7 @@ function drawHero(p = player) {
     ctx.translate(6, 20);
     ctx.rotate(-0.9 + (moving ? Math.sin(clock * 16) * 0.2 : 0));
   }
-  drawHeld(p);                            // the hammer, or whatever weapon is selected
+  if (!(ironArt && HOTBAR[selected] === "hammer" && !p.swing && !p.slamming && !p.fin)) drawHeld(p);   // the hammer, or whatever weapon is selected (Iron Spark's picture already has his hands)
   ctx.restore();
 
   ctx.restore();
