@@ -4,7 +4,7 @@
 parts): more to do in the course, a reason to collect things, every hero's moves mattering, worlds that look like the
 boss you are heading for, and difficulty that climbs. Built in slices so each can be played and approved before the next.
 
-## Slice 1: little enemies, and a purpose for coins and collectibles
+## Slice 1: little enemies, and a purpose for coins and collectibles  (BUILT 2026-12-14, awaiting playtest)
 - 3 to 4 small enemy kinds scattered along the course: a walker (stomp it or hit it), a flyer (swoops, needs a ranged
   hit or a stomp), a shooter (turret that fires on a timer), and a spiky one (can't be stomped, must be hit or dodged).
   Heroes' own weapons kill them (hammer, shield throw, repulsor, webs, fists).
@@ -28,3 +28,11 @@ boss you are heading for, and difficulty that climbs. Built in slices so each ca
 - The level is one long list (`LAYOUT`) of obstacles; slices add entries and new kinds, so existing saves and Play
   Together keep working. Every new thing must also travel in the Play Together snapshot (size limit about 15,500 chars).
 - Each slice gets tests in `tools/tests/` and goes through `tools/check.sh` like the rest.
+
+## What slice 1 became
+- Four enemies (`ENEMY_TYPES`, section 1): Grumbler (stomp it), Buzzbot (flies), Spikeback (can't be stomped), Zap Turret
+  (fires at you). About 55 along the course, placed by `placeEnemies` from a fixed seed, never near boss arenas, more
+  frequent and with tougher kinds later. Every attack goes through `strikeBoss`, which now calls `hitEnemies` first.
+- 100 coins = a heart container for the whole team (max 6, kept when you continue). The shop idea was left out for now.
+- 13 hidden gems (one per stage) on a small platform above the path; HUD shows gems found; end screens list them.
+- Tests: `tools/tests/thunder-hero-enemies.js` (check.sh step 9).

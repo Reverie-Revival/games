@@ -9,6 +9,7 @@
 # 5. Plays Gloop Patrol in the terminal, alone and as a team of 4.
 # 6. Plays Thunder Hero in the terminal, alone and as a team of 3 (host plus a second device).
 # 8. Tests Thunder Hero's flying, web-slinging, dash and teammate-stacking moves.
+# 9. Tests Thunder Hero's little enemies, gems and coin bonus.
 # Uses macOS's built-in JavaScript engine (jsc), so nothing needs installing.
 cd "$(dirname "$0")/.." || exit 1
 JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc
@@ -72,6 +73,11 @@ echo "8. Thunder Hero moves (flying, web-slinging, Star Shield dash, standing on
 result=$("$JSC" tools/tests/thunder-hero-moves.js -- "$PWD" 2>&1)
 echo "$result" | sed 's/^/   /'
 echo "$result" | grep -q -E "FAIL|Exception|Error" && say_problem "Thunder Hero moves test failed"
+
+echo "9. Thunder Hero enemies, gems and the coin bonus"
+result=$("$JSC" tools/tests/thunder-hero-enemies.js -- "$PWD" 2>&1)
+echo "$result" | sed 's/^/   /'
+echo "$result" | grep -q -E "FAIL|Exception|Error" && say_problem "Thunder Hero enemies test failed"
 
 echo
 if [ "$problems" -eq 0 ]; then echo "All checks passed."; else echo "$problems problem(s) found."; exit 1; fi

@@ -131,6 +131,21 @@ const SLAM_SPEED = 850;          // how fast the hammer slam drops you
 const INVINCIBLE_SECONDS = 1.6;  // safe time after being hit
 const COIN_POINTS = 10;
 const BOX_COINS = 8;             // coins that burst out of a smashed box
+const COIN_BONUS_EVERY = 100;    // every 100 coins the whole team earns a heart container
+const MAX_HEARTS = 6;            // the most hearts anyone can have
+const GEM_POINTS = 500;          // each hidden gem (one per stage, on a platform above the path)
+
+// LITTLE ENEMIES along the course. Change a number to make one easier or harder!
+//   hp: hits to beat it   speed: pixels per second   range: how far it patrols from where it starts
+//   spiky: can't be stomped (use a weapon, or a slam)   fly: floats in the air   shoots: fires zaps
+const ENEMY_TYPES = {
+  grumbler:  { name: "Grumbler",  w: 34, h: 30, hp: 1, speed: 55, range: 120, points: 100, coins: 2 },
+  buzzbot:   { name: "Buzzbot",   w: 34, h: 26, hp: 1, speed: 70, range: 170, points: 150, coins: 3, fly: true },
+  spikeback: { name: "Spikeback", w: 40, h: 32, hp: 2, speed: 45, range: 110, points: 200, coins: 3, spiky: true },
+  zapper:    { name: "Zap Turret", w: 36, h: 46, hp: 2, speed: 0, range: 0, points: 250, coins: 4, shoots: true },
+};
+const ENEMY_KINDS = Object.keys(ENEMY_TYPES);
+const ENEMY_SHOT_SPEED = 230;
 
 // ---------------------------------------------------------------------------
 // 2. THE LEVEL: a list of things, in order from left to right.
@@ -379,6 +394,7 @@ function isHost() { return net.role !== "client"; }
 // another device's message. Clients don't call these: they pass the key on to the host.
 function heroKeyDown(h, name) {
   asHero(h, () => {
+    const brawlScreen = window.Brawl && Brawl.owns(state);      // Free Fight (brawl.js) has its own screens
     keys[name] = true;
     if (name === " " || name === "arrowup" || name === "w") jumpPressed = true;
     if (name === "arrowdown" || name === "s") slamPressed = true;
@@ -388,7 +404,7 @@ function heroKeyDown(h, name) {
     const host = h === me() && isHost();
     if (name === "enter" || name === " ") {
       if ((state === "title" || state === "win") && host) {
-        state = "select";                                          // pick a hero first
+        state = state === "title" && window.Brawl && !together ? "mode" : "select";   // choose a mode (alone), or pick a hero
         unreadyAll();
       } else if (state === "select") {
         cur.ready = true;                                          // locked in
@@ -414,6 +430,7 @@ function heroKeyDown(h, name) {
     if (name === "p" && host && (state === "play" || state === "paused")) {
       state = state === "play" ? "paused" : "play";
     }
+    if (brawlScreen) Brawl.key(name);
   });
 }
 function heroKeyUp(h, name) { h.keys[name] = false; if (h === cur) keys = h.keys; }
@@ -519,6 +536,9 @@ let arenas = [];                 // all the boss arenas in the level
 let currentArena = null;         // the arena the camera is locked onto, if any
 let projectiles = [], blasts = [];   // boss shots and bomb explosions
 let items = [], axes = [];       // power-up orbs lying around, and axes in flight
+let enemies = [], enemyShots = [], gems = [];   // little enemies, the zaps they fire, and the hidden gems
+let gemCount = 0, totalGems = 0; // gems collected so far, and how many the level has
+let bonusAt = COIN_BONUS_EVERY;  // the coin count that earns the next heart container
 let shots = [];                  // spears and sparks you have fired
 let heroIndex = 0;               // which hero is highlighted on the select screen
 let heroId = "thunder";          // the hero you are playing
@@ -528,7 +548,7 @@ let finFlash = 0;                // white screen flash during finishers
 let bag = newBag();              // what is in your hotbar
 let selected = 0;                // which hotbar slot is selected (0 is the first slot)
 let toast = null;                // a short message at the top, like "SHIELD!"
-let checkpoint = { x: 80, boss: 0, score: 0, coins: 0 };   // where you restart after losing
+let checkpoint = { x: 80, boss: 0, score: 0, coins: 0, gems: 0 };   // where you restart after losing
 let camera = 0;                  // how far the world has scrolled
 let shake = 0;                   // screen-shake time left
 let lives, score, coinCount, totalCoins, poleBonus, stateTime, clock = 0;
@@ -552,6 +572,8 @@ function buildLevel(fromX) {
   coins = [];
   items = [];
   arenas = [];
+  enemies = [];
+  gems = [];
   let boxCount = 0, coinTotal = 0;
   for (const item of LAYOUT) {
     const [kind, x] = item;
@@ -593,18 +615,92 @@ function buildLevel(fromX) {
     (size.solid ? solids : hazards).push(thing);
   }
   totalCoins = coinTotal + boxCount * BOX_COINS + arenas.length * BOSS_COINS;
+  placeEnemies(fromX);
+  placeGems(fromX);
+}
+
+// A small random-number maker that gives the same numbers every time, so every device builds the same level.
+function seededRandom(seed) {
+  return function () {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Is there a rock, barrel, tree, box or spike in the way along the ground here?
+function groundBlocked(x, w) {
+  const zone = { x, y: GROUND - 60, w, h: 60 };
+  for (const o of solids) if (!o.dead && o.y + o.h >= GROUND - 1 && overlap(zone, o)) return true;
+  for (const o of hazards) if (overlap(zone, o)) return true;
+  return false;
+}
+
+// Scatter little enemies along the whole course. They get closer together and tougher kinds show up the
+// further you go (progress 0 at the start, 1 at the pole). Nothing spawns near a boss arena.
+function placeEnemies(fromX) {
+  const rand = seededRandom(20261214);
+  let x = 760;
+  while (x < POLE_X - 500) {
+    const t = x / POLE_X;
+    const roll = rand(), spacing = rand(), pair = rand();
+    const arena = arenas.find((a) => x > a.left - 340 && x < a.right + 160);
+    if (arena) { x = arena.right + 200; continue; }
+    // Which kinds can show up grows with progress: easy Grumblers first, then Buzzbots, Zap Turrets, Spikebacks.
+    const pool = ["grumbler", "grumbler", "buzzbot"];
+    if (t > 0.18) pool.push("zapper");
+    if (t > 0.32) pool.push("spikeback", "buzzbot");
+    if (t > 0.55) pool.push("zapper", "spikeback");
+    const kind = pool[Math.min(pool.length - 1, Math.floor(roll * pool.length))];
+    const T = ENEMY_TYPES[kind];
+    const count = pair > 0.8 && t > 0.2 ? 2 : 1;     // sometimes a pair, a little later on
+    for (let i = 0; i < count; i++) {
+      const ex = x + i * 90;
+      if (ex >= fromX && (T.fly || !groundBlocked(ex - 14, T.w + 28))) {
+        enemies.push({
+          kind, x: ex, y: T.fly ? GROUND - 105 - (i % 2) * 30 : GROUND - T.h, w: T.w, h: T.h, hp: T.hp,
+          dir: i % 2 ? 1 : -1, home: ex, baseY: T.fly ? GROUND - 105 - (i % 2) * 30 : GROUND - T.h,
+          t: roll * 10 + i, inv: 0, cd: 1.2 + spacing, flash: 0, dead: false,
+        });
+      }
+    }
+    x += (430 - 200 * t) * (0.8 + 0.4 * spacing);   // from every ~430px early to every ~230px late
+  }
+}
+
+// One hidden gem in each stage: it floats high above a small platform, a little off the path. Every hero
+// can reach it with a jump from the platform (and flyers and web-slingers can get there in other ways).
+function placeGems(fromX) {
+  const rand = seededRandom(777);
+  totalGems = 0;
+  arenas.forEach((arena, i) => {
+    const start = i === 0 ? 500 : arenas[i - 1].right + 220;
+    const end = arena.left - 340;
+    if (end - start < 300) return;
+    let gx = start + (end - start) * (0.3 + 0.4 * rand());
+    for (let tries = 0; tries < 6; tries++) {         // slide over if something is in the way
+      if (!solids.some((o) => !o.dead && overlap({ x: gx - 70, y: GROUND - 260, w: 140, h: 260 }, o)) && !groundBlocked(gx - 70, 140)) break;
+      gx += 110;
+    }
+    if (gx > end) return;
+    totalGems++;
+    if (gx < fromX) return;
+    solids.push({ kind: "plat", x: gx - 50, y: GROUND - 80, w: SIZES.plat.w, h: SIZES.plat.h, hurts: false });
+    gems.push({ x: gx, y: GROUND - 212 });
+  });
 }
 
 // keepProgress = true means "continue from the last boss you beat".
 function startGame(keepProgress) {
-  if (!keepProgress) checkpoint = { x: 80, boss: 0, score: 0, coins: 0, heroes: {} };
+  if (!keepProgress) checkpoint = { x: 80, boss: 0, score: 0, coins: 0, gems: 0, heroes: {} };
   gen++;
   finFlash = 0;
   buildLevel(checkpoint.x);
   heroes.forEach((h, index) => asHero(h, () => {
     if (!keepProgress) heroId = HERO_IDS[heroIndex];   // a fresh game uses the hero you picked
-    maxLives = HEROES[heroId].hearts;
     const saved = keepProgress && checkpoint.heroes && checkpoint.heroes[h.id];
+    maxLives = saved && saved.maxLives ? saved.maxLives : HEROES[heroId].hearts;   // heart containers are kept
     charge = saved ? (saved.charge || 0) : 0;           // continuing keeps your finisher charge
     player = makePlayer(checkpoint.x + index * 30);
     // Continuing keeps what was in your hotbar when you beat the last boss.
@@ -632,6 +728,9 @@ function startGame(keepProgress) {
   currentArena = null;
   score = checkpoint.score;
   coinCount = checkpoint.coins;
+  gemCount = checkpoint.gems || 0;
+  bonusAt = (Math.floor(coinCount / COIN_BONUS_EVERY) + 1) * COIN_BONUS_EVERY;
+  enemyShots = [];
   poleBonus = 0;
   camera = Math.max(0, checkpoint.x - 260);
   shake = 0;
@@ -673,6 +772,141 @@ function sparks(x, y, count, colors, speed = 260) {
       life: 0.5 + Math.random() * 0.4, size: 3 + Math.random() * 4,
       color: colors[Math.floor(Math.random() * colors.length)],
     });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 6b. LITTLE ENEMIES, GEMS AND THE COIN BONUS
+// ---------------------------------------------------------------------------
+// Every attack in the game already calls strikeBoss(rect, damage). It now also calls hitEnemies, so hammers,
+// shields, beams, webs, fists, dashes and finishers all work on little enemies too.
+function hitEnemies(rect, dmg) {
+  let hit = false;
+  for (const e of enemies) {
+    if (e.dead || e.inv > 0 || !overlap(rect, e)) continue;
+    damageEnemy(e, dmg);
+    hit = true;
+  }
+  const before = enemyShots.length;
+  enemyShots = enemyShots.filter((z) => !overlap(rect, { x: z.x - 7, y: z.y - 7, w: 14, h: 14 }));   // swat zaps away
+  return hit || enemyShots.length < before;
+}
+
+function damageEnemy(e, dmg) {
+  if (e.dead) return;
+  e.hp -= dmg;
+  e.inv = 0.22;
+  e.flash = 0.15;
+  const T = ENEMY_TYPES[e.kind];
+  if (e.hp > 0) { sounds.smash(); sparks(e.x + e.w / 2, e.y + e.h / 2, 6, ["#ffffff", "#ffe45e"], 160); return; }
+  e.dead = true;
+  score += T.points;
+  sounds.smash();
+  sparks(e.x + e.w / 2, e.y + e.h / 2, 14, ["#ffffff", "#ffe45e", "#ff9f43"], 240);
+  rings.push({ x: e.x + e.w / 2, y: e.y + e.h / 2, r: 8, life: 0.3, color: "#ffffff" });
+  for (let i = 0; i < T.coins; i++) {            // a burst of coins
+    coins.push({ x: e.x + e.w / 2, y: e.y + e.h / 2, free: true, vx: (Math.random() - 0.5) * 260, vy: -260 - Math.random() * 160 });
+  }
+  if (Math.random() < 0.08) items.push({ kind: "heart", x: e.x + e.w / 2, y: e.y, free: true, vx: 0, vy: -380 });
+}
+
+function enemyBlocked(e) {
+  const zone = { x: e.x, y: e.y, w: e.w, h: e.h };
+  for (const o of solids) if (!o.dead && o.y + o.h >= GROUND - 1 && overlap(zone, o)) return true;
+  for (const o of hazards) if (overlap(zone, o)) return true;
+  return false;
+}
+
+function nearestHeroTo(x) {
+  let best = null;
+  for (const h of heroes) {
+    if (h.down || !h.player) continue;
+    if (!best || Math.abs(h.player.x - x) < Math.abs(best.x - x)) best = h.player;
+  }
+  return best;
+}
+
+function updateEnemies(dt) {
+  const lo = camera - 300, hi = camera + WIDTH + 300;
+  for (const e of enemies) {
+    if (e.dead || e.x < lo || e.x > hi) continue;
+    const T = ENEMY_TYPES[e.kind];
+    e.t += dt;
+    if (e.inv > 0) e.inv -= dt;
+    if (e.flash > 0) e.flash -= dt;
+    if (T.shoots) {                              // the Zap Turret turns toward you and fires now and then
+      const target = nearestHeroTo(e.x);
+      if (target) e.dir = target.x + target.w / 2 < e.x + e.w / 2 ? -1 : 1;
+      e.cd -= dt;
+      if (target && e.cd <= 0 && Math.abs(target.x - e.x) < 460 && e.x > camera && e.x < camera + WIDTH) {
+        e.cd = 2.4;
+        const sx = e.x + e.w / 2 + e.dir * 18, sy = e.y + 14;
+        const dx = target.x + target.w / 2 - sx, dy = target.y + 20 - sy;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        if (enemyShots.length < 16) enemyShots.push({ x: sx, y: sy, vx: (dx / len) * ENEMY_SHOT_SPEED, vy: (dy / len) * ENEMY_SHOT_SPEED * 0.6, life: 3 });
+        sounds.dash();
+      }
+      continue;
+    }
+    const oldX = e.x;
+    e.x += e.dir * T.speed * dt;
+    if (T.fly) e.y = e.baseY + Math.sin(e.t * 3) * 28;
+    if (Math.abs(e.x - e.home) > T.range || (!T.fly && enemyBlocked(e))) {
+      e.x = oldX;
+      e.dir = -e.dir;
+    }
+  }
+  enemies = enemies.filter((e) => !e.dead);
+
+  for (const z of enemyShots) {                  // zaps fly straight, hurt the first hero they touch, and fizzle
+    z.x += z.vx * dt;
+    z.y += z.vy * dt;
+    z.life -= dt;
+    for (const h of heroes) {
+      if (h.down || !h.player || z.life <= 0) continue;
+      if (overlap(h.player, { x: z.x - 6, y: z.y - 6, w: 12, h: 12 })) {
+        asHero(h, hurtPlayer);
+        z.life = 0;
+      }
+    }
+    if (z.y > GROUND) z.life = 0;
+  }
+  enemyShots = enemyShots.filter((z) => z.life > 0 && z.x > camera - 80 && z.x < camera + WIDTH + 80);
+}
+
+// A hero touching an enemy: land on its head to squash it, or get hurt from the side.
+function checkEnemyContact(oldBottom) {
+  const p = player;
+  for (const e of enemies) {
+    if (e.dead || !overlap(p, e)) continue;
+    const T = ENEMY_TYPES[e.kind];
+    if (p.dashT > 0 || p.fin) { damageEnemy(e, 2); continue; }       // dashing and finishers plow right through
+    const above = p.vy > 0 && oldBottom <= e.y + 18;
+    if (above && (!T.spiky || p.slamming)) {
+      damageEnemy(e, p.slamming ? 2 : 1);
+      p.y = e.y - p.h;
+      p.vy = (keys[" "] || keys["arrowup"] || keys["w"]) ? -640 : -470;   // bounce! hold jump to bounce higher
+      p.onGround = false;
+      p.slamming = false;
+      p.airJumps = Math.max(p.airJumps, 1);
+      continue;
+    }
+    if (e.inv <= 0) hurtPlayer();
+  }
+}
+
+// Every 100 coins, everyone on the team earns a heart container (up to 6) and a heart.
+function updateCoinBonus() {
+  while (coinCount >= bonusAt) {
+    bonusAt += COIN_BONUS_EVERY;
+    for (const h of heroes) {
+      asHero(h, () => {
+        if (maxLives < MAX_HEARTS) maxLives++;
+        if (!h.down) lives = Math.min(maxLives, lives + 1);
+        showToast(COIN_BONUS_EVERY + " COINS!  +1 HEART");
+      });
+    }
+    sounds.power();
   }
 }
 
@@ -808,6 +1042,8 @@ function update(dt) {
       asHero(h, () => { updatePlayer(dt); updateAxes(dt); updateShots(dt); });
     }
     updateRevives(dt);
+    updateEnemies(dt);
+    updateCoinBonus();
     updateBoss(dt);
     // Everyone still up has slid down the pole: the level is won.
     const up = heroes.filter((h) => !h.down);
@@ -1025,6 +1261,7 @@ function updatePlayer(dt) {
 
   // --- Bosses ---
   checkBossContact(oldBottom);
+  checkEnemyContact(oldBottom);
   checkArenaTrigger();
 
   // --- Coins ---
@@ -1035,6 +1272,20 @@ function updatePlayer(dt) {
       score += COIN_POINTS;
       sounds.coin();
       sparks(c.x, c.y, 4, ["#ffe45e", "#fff"], 120);
+      return false;
+    }
+    return true;
+  });
+
+  // --- Hidden gems ---
+  gems = gems.filter((g) => {
+    if (Math.abs(g.x - cx) < 28 && Math.abs(g.y - cy) < 36) {
+      gemCount++;
+      score += GEM_POINTS;
+      sounds.power();
+      sparks(g.x, g.y, 18, ["#7fe3ff", "#ffffff", "#c58bff"], 260);
+      rings.push({ x: g.x, y: g.y, r: 10, life: 0.5, color: "#7fe3ff" });
+      showToast("GEM " + gemCount + " of " + totalGems + "!  +" + GEM_POINTS);
       return false;
     }
     return true;
@@ -1361,14 +1612,15 @@ function useConsumable(kind) {
 // ---- Hitting a boss with a weapon ----
 // `stun` is how long the boss can't be hurt again (and can't hurt you by touching).
 function strikeBoss(rect, dmg, stun) {
-  if (!boss || boss.dead || boss.intro > 0 || boss.ghost) return false;
+  const enemyHit = hitEnemies(rect, dmg);              // little enemies take the hit first
+  if (!boss || boss.dead || boss.intro > 0 || boss.ghost) return enemyHit;
   for (const d of boss.decoys.slice()) {               // fake copies just pop
     if (overlap(rect, { x: d.x, y: d.y, w: boss.w, h: boss.h })) {
       sparks(d.x + boss.w / 2, d.y + boss.h / 2, 12, ["#3fe08a", "#ffffff"]);
       boss.decoys = boss.decoys.filter((x) => x !== d);
     }
   }
-  if (!overlap(rect, boss)) return false;
+  if (!overlap(rect, boss)) return enemyHit;
   if (boss.inv <= 0) damageBoss(dmg, stun);
   return true;
 }
@@ -1483,7 +1735,7 @@ function updateShots(dt) {
     const rect = { x: s.x - w / 2, y: s.y - h / 2, w, h };
 
     if (strikeBoss(rect, s.dmg, s.stun)) {                  // hit the boss: the shot is used up
-      if (s.kind === "web" && boss) boss.slow = 1.6;        // webs slow the boss down
+      if (s.kind === "web" && boss && overlap(rect, boss)) boss.slow = 1.6;        // webs slow the boss down
       sparks(s.x, s.y, 8, ["#ffffff", { spear: "#ffd23f", doom: "#a55bff", repulsor: "#7fe3ff", web: "#ffffff" }[s.kind] || "#c58bff"], 200);
       sounds.smash();
       continue;
@@ -2178,6 +2430,7 @@ function smashBoxesNear(x, radius) {
 function updateFinisher(dt) {
   const p = player, f = p.fin, F = FINISHERS[heroId];
   f.t += dt;
+  hitEnemies({ x: p.x - 280, y: 0, w: 560 + p.w, h: HEIGHT }, 3);      // a finisher clears the little enemies nearby
   const t = f.t;
 
   if (f.type === "smash") {                    // BIG SMASH: a huge jump, then SMASH!
@@ -3136,11 +3389,11 @@ function updateBoss(dt) {
         }
         sounds.power();
       }
-      checkpoint = { x: b.arena.right + 60, boss: b.arena.index + 1, score, coins: coinCount, heroes: {} };
+      checkpoint = { x: b.arena.right + 60, boss: b.arena.index + 1, score, coins: coinCount, gems: gemCount, heroes: {} };
       for (const h of heroes) {
         if (h.down) reviveHero(h);               // a downed hero comes back when the boss falls
         asHero(h, () => {
-          checkpoint.heroes[h.id] = { bag: { ...bag }, charge };
+          checkpoint.heroes[h.id] = { bag: { ...bag }, charge, maxLives };
           lives = Math.min(maxLives, lives + 1);   // a heart back for beating a boss
         });
       }
@@ -4386,6 +4639,86 @@ function drawWebAndFlight(p) {
   }
 }
 
+// ---- Drawing the little enemies, their zaps and the gems ----
+function drawEnemy(e) {
+  if (e.dead) return;
+  const T = ENEMY_TYPES[e.kind];
+  const wob = Math.sin(e.t * 12);
+  ctx.save();
+  ctx.translate(e.x + e.w / 2, e.y + e.h);        // origin at the enemy's feet
+  ctx.scale(e.dir || 1, 1);
+  const white = e.flash > 0;
+  const body = (c) => (white ? "#ffffff" : c);
+  if (e.kind === "grumbler") {                    // a grumpy purple blob with stubby feet
+    ctx.fillStyle = body("#8b5cf6");
+    ctx.beginPath(); ctx.ellipse(0, -15 + wob * 1.2, 17, 15 - wob * 0.8, 0, Math.PI, 0); ctx.lineTo(17, -4); ctx.lineTo(-17, -4); ctx.fill();
+    ctx.fillStyle = body("#6d3fd6");
+    ctx.fillRect(-14, -6, 9, 6 + (wob > 0 ? 1 : 0)); ctx.fillRect(5, -6, 9, 6 + (wob > 0 ? 0 : 1));
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-5, -18, 5, 0, 7); ctx.arc(7, -18, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = "#1a1030"; ctx.beginPath(); ctx.arc(-3.5, -17, 2.4, 0, 7); ctx.arc(8.5, -17, 2.4, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#1a1030"; ctx.lineWidth = 2;                                  // angry eyebrows
+    ctx.beginPath(); ctx.moveTo(-10, -25); ctx.lineTo(-1, -21); ctx.moveTo(13, -25); ctx.lineTo(4, -21); ctx.stroke();
+  } else if (e.kind === "buzzbot") {              // a little flying robot with flapping wings
+    const flap = Math.sin(e.t * 30) * 7;
+    ctx.fillStyle = white ? "#fff" : "rgba(190,230,255,0.85)";
+    ctx.beginPath(); ctx.ellipse(-8, -22, 11, 4 + Math.abs(flap) * 0.5, -0.4, 0, 7); ctx.ellipse(8, -22, 11, 4 + Math.abs(flap) * 0.5, 0.4, 0, 7); ctx.fill();
+    ctx.fillStyle = body("#f97316");
+    ctx.beginPath(); ctx.arc(0, -12, 13, 0, 7); ctx.fill();
+    ctx.fillStyle = body("#9a3f08"); ctx.fillRect(-13, -9, 26, 4);
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(4, -14, 5.5, 0, 7); ctx.fill();
+    ctx.fillStyle = "#c01a1a"; ctx.beginPath(); ctx.arc(5.5, -14, 2.8, 0, 7); ctx.fill();
+    ctx.fillStyle = body("#9a3f08"); ctx.fillRect(-2, -1, 4, 4);                     // little stinger
+  } else if (e.kind === "spikeback") {            // a shelled critter with spikes: no stomping!
+    ctx.fillStyle = body("#e8742a");
+    ctx.beginPath(); ctx.ellipse(0, -14, 19, 14, 0, Math.PI, 0); ctx.lineTo(19, -3); ctx.lineTo(-19, -3); ctx.fill();
+    ctx.fillStyle = body("#f2f2f2");
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath(); ctx.moveTo(i * 8 - 5, -20 + Math.abs(i) * 3); ctx.lineTo(i * 8, -34 + Math.abs(i) * 4); ctx.lineTo(i * 8 + 5, -20 + Math.abs(i) * 3); ctx.fill();
+    }
+    ctx.fillStyle = body("#7a3a12");
+    ctx.fillRect(-15, -5, 8, 5 + (wob > 0 ? 1 : 0)); ctx.fillRect(7, -5, 8, 5 + (wob > 0 ? 0 : 1));
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(13, -9, 4.5, 0, 7); ctx.fill();
+    ctx.fillStyle = "#1a1030"; ctx.beginPath(); ctx.arc(14.5, -9, 2, 0, 7); ctx.fill();
+  } else if (e.kind === "zapper") {               // a turret that watches you and fires zaps
+    ctx.fillStyle = body("#4b5563"); ctx.fillRect(-16, -12, 32, 12);
+    ctx.fillStyle = body("#6b7280"); ctx.fillRect(-11, -30, 22, 20);
+    ctx.fillStyle = body("#374151"); ctx.fillRect(4, -26, 20, 8);                      // barrel toward you
+    const charging = e.cd < 0.5;
+    ctx.fillStyle = charging ? "#ffe45e" : "#ef4444";
+    ctx.beginPath(); ctx.arc(-1, -22, 6, 0, 7); ctx.fill();
+    if (charging) { ctx.fillStyle = "rgba(255,228,94,0.5)"; ctx.beginPath(); ctx.arc(24, -22, 6 + Math.sin(e.t * 40) * 2, 0, 7); ctx.fill(); }
+    ctx.fillStyle = body("#6b7280"); ctx.fillRect(-2, -44, 4, 14);                    // antenna
+    ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(0, -46, 3, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawZap(z) {
+  ctx.fillStyle = "rgba(255,228,94,0.35)";
+  ctx.beginPath(); ctx.arc(z.x, z.y, 10, 0, 7); ctx.fill();
+  ctx.fillStyle = "#ffe45e";
+  ctx.beginPath(); ctx.arc(z.x, z.y, 5.5, 0, 7); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.arc(z.x, z.y, 2.5, 0, 7); ctx.fill();
+}
+
+function drawGem(g) {
+  const bob = Math.sin(clock * 3 + g.x) * 4;
+  ctx.save();
+  ctx.translate(g.x, g.y + bob);
+  ctx.fillStyle = "rgba(127,227,255,0.25)";                                    // glow
+  ctx.beginPath(); ctx.arc(0, 0, 22 + Math.sin(clock * 5) * 2, 0, 7); ctx.fill();
+  ctx.fillStyle = "#7fe3ff";
+  ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(13, -4); ctx.lineTo(8, 14); ctx.lineTo(-8, 14); ctx.lineTo(-13, -4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#c9f4ff";
+  ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(-13, -4); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#4bb8e0";
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(13, -4); ctx.lineTo(8, 14); ctx.lineTo(-8, 14); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(-6 + (clock * 40) % 12, -8, 3, 3);                              // a little sparkle
+  ctx.restore();
+}
+
 function drawHero(p = player) {
   drawWebAndFlight(p);
   if (p.inv > 0 && Math.floor(p.inv * 12) % 2 === 0) return;   // blink when hurt
@@ -4520,7 +4853,13 @@ function drawHud() {
   ctx.fill();
   ctx.fillStyle = "#fff";
   ctx.font = "bold 20px system-ui";
-  ctx.fillText("× " + coinCount, 42, 69);
+  ctx.fillText("× " + coinCount + "   (" + (bonusAt - coinCount) + " to a heart)", 42, 69);
+  if (totalGems > 0) {                          // the gems found so far
+    ctx.fillStyle = "#7fe3ff";
+    ctx.beginPath(); ctx.moveTo(26, 82); ctx.lineTo(34, 89); ctx.lineTo(30, 100); ctx.lineTo(22, 100); ctx.lineTo(18, 89); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillText("× " + gemCount + " / " + totalGems, 42, 99);
+  }
 
   ctx.textAlign = "right";
   ctx.fillText("Score " + score, WIDTH - 14, 32);
@@ -4584,7 +4923,7 @@ function drawOverlays() {
     banner("PAUSED", [isHost() ? "Press P to keep playing" : "The host paused the game"]);
   } else if (state === "over") {
     banner("OUT OF HEARTS", [
-      "You collected " + coinCount + " of " + totalCoins + " coins.",
+      "You collected " + coinCount + " of " + totalCoins + " coins and " + gemCount + " of " + totalGems + " gems.",
       "Score: " + score,
       "",
       isHost() ? "Press Enter to continue from your last boss" : "Waiting for the host...",
@@ -4593,7 +4932,7 @@ function drawOverlays() {
   } else if (state === "win") {
     banner("YOU DID IT!", [
       "Pole bonus: " + poleBonus + "   (grab it higher for more!)",
-      "Coins: " + coinCount + " of " + totalCoins,
+      "Coins: " + coinCount + " of " + totalCoins + "      Gems: " + gemCount + " of " + totalGems,
       "Hearts left: " + lives,
       "Score: " + score,
       "",
@@ -4606,6 +4945,7 @@ function drawOverlays() {
 // 11. DRAW: paint one whole picture of the game
 // ---------------------------------------------------------------------------
 function draw() {
+  if (window.Brawl && Brawl.owns(state)) { Brawl.draw(); return; }
   storeHero(cur);                // keep the saved copy of the hero on this screen fresh
   ctx.save();
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
@@ -4619,6 +4959,9 @@ function draw() {
   drawGround();
   drawPole();
   drawThings();
+  for (const e of enemies) drawEnemy(e);
+  for (const z of enemyShots) drawZap(z);
+  for (const g of gems) drawGem(g);
   drawBossStuff();
   for (const c of coins) drawCoin(c);
   for (const it of items) drawItem(it);
@@ -4742,6 +5085,10 @@ function buildSnapshot() {
     h: heroes.map(heroSnap),
     dd: dead,
     co: coins.filter((c) => c.x > lo && c.x < hi).slice(0, 70).map((c) => [Math.round(c.x), Math.round(c.y)]),
+    gc: gemCount, tg: totalGems, ba: bonusAt,
+    en: enemies.filter((e) => !e.dead && e.x > lo && e.x < hi).slice(0, 24).map((e) => [ENEMY_KINDS.indexOf(e.kind), Math.round(e.x), Math.round(e.y), e.dir > 0 ? 1 : 0, e.hp, e.flash > 0 ? 1 : 0, Math.round(e.cd * 10) / 10]),
+    es: enemyShots.slice(0, 16).map((z) => [Math.round(z.x), Math.round(z.y)]),
+    gm: gems.filter((g) => g.x > lo && g.x < hi).slice(0, 4).map((g) => [Math.round(g.x), Math.round(g.y)]),
     it: items.slice(0, 12).map((it) => [HOTBAR.indexOf(it.kind), Math.round(it.x), Math.round(it.y)]),
     bo: boss ? compact(boss) : 0,
     pr: projectiles.slice(0, 40).map((x) => compact(x)),
@@ -4774,6 +5121,15 @@ function applySnapshot(m) {
   finFlash = num(m.ff);
   currentArena = arenas[m.ca] || null;
 
+  gemCount = num(m.gc);
+  totalGems = num(m.tg);
+  bonusAt = num(m.ba) || COIN_BONUS_EVERY;
+  enemies = list(m.en).filter((a) => Array.isArray(a) && ENEMY_KINDS[a[0]]).map((a) => {
+    const T = ENEMY_TYPES[ENEMY_KINDS[a[0]]];
+    return { kind: ENEMY_KINDS[a[0]], x: num(a[1]), y: num(a[2]), w: T.w, h: T.h, dir: a[3] ? 1 : -1, hp: num(a[4]), flash: a[5] ? 0.1 : 0, cd: num(a[6]), t: clock, dead: false };
+  });
+  enemyShots = list(m.es).filter((a) => Array.isArray(a)).map((a) => ({ x: num(a[0]), y: num(a[1]) }));
+  gems = list(m.gm).filter((a) => Array.isArray(a)).map((a) => ({ x: num(a[0]), y: num(a[1]) }));
   const dead = new Set(list(m.dd));
   solids.forEach((o, index) => { o.dead = dead.has(index); });
   coins = list(m.co).map((c) => ({ x: num(c[0]), y: num(c[1]), free: false, vx: 0, vy: 0 }));
@@ -4896,7 +5252,8 @@ function frame(time) {
   if (net.role === "client") {
     updateClient(dt);
   } else {
-    if (state !== "paused" && state !== "title" && state !== "select") update(dt);
+    if (window.Brawl && Brawl.owns(state)) Brawl.update(dt);
+    else if (state !== "paused" && state !== "title" && state !== "select") update(dt);
     else clock += dt;
     if (net.role === "host") {
       net.sendTimer -= dt;
