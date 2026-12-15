@@ -14,6 +14,28 @@ Ideas we've talked about but not built. When one starts, move it into a game fol
   then economy, then computer factions, then generals and spies, with battles worked out from stats.
 - **A board game for online play,** inspired by economic board-game genres, not a copy.
 
+## Hero Brawl (a Smash-style fighting mode for the Thunder Hero heroes)
+
+Designed by a kid. Written down 2026-12-14; nothing built yet. His list, tidied:
+
+- **Menus:** "Tournament" or "Free Fight", then one of 5 arenas, then your hero. (Tournament rules: to be decided.)
+- **Who fights:** with Play Together, people fight each other with their heroes. Alone, you choose the computer's
+  hero(es), the difficulty and how many.
+- **Teams:** a team option, up to 4 teams of 10 at the very most.
+- **Attacks:** different attacks and damage for each hero. Buttons to be decided.
+- **Health and lives:** a health bar per fighter across the top, everyone starts at 1,000. At 0 you restart with a
+  full bar and one life fewer. 3 lives; when you're out you wait for the next round.
+- **Power-ups:** an orb falls from the sky about once a minute, alternating between +50 health and +5% damage on
+  every attack for 1.5 minutes. Each orb has 50 hidden health, so you must break it to collect it.
+- **Gold orb:** now and then a gold orb drifts slowly down (also 50 health). Break it to use your hero's finisher.
+- **Arenas (flat, a little wider than the screen so you can fall off either end and lose a life):**
+  1. Easy: plain grass. 2. Moderate: one hole in the middle. 3. Medium: three holes. 4. Hard: three wider holes and
+  closer edges. 5. Extra hard: no real ground, hopping between blocks in the sky.
+
+Open questions: where it lives (a new mode in Thunder Hero reusing its heroes, finishers and drawing), whether hits
+knock fighters back (so the edges matter, like Smash), friendly fire in teams, how many fighters a light laptop or
+iPad can draw at once, and whether computers can join a Play Together match.
+
 ## Existing games
 
 - **Gloop Patrol:** a "look and play better" pass after the first Play Together playtest.
