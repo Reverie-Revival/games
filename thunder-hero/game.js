@@ -2421,7 +2421,7 @@ function drawSelect() {
     ctx.stroke();
 
     // a little preview of the hero (the same drawing code the game uses)
-    if (!(ART_HEROES[id] && drawHeroPick(id, x, y, cw, sel))) {
+    if (!((id in ART_HEROES) && drawHeroPick(id, x, y, cw, sel))) {
       heroId = id;
       const dummy = { x: -13, y: -44, w: 26, h: 44, face: 1, vx: 0, vy: 0, onGround: true, inv: 0,
                       swing: null, slamming: false, boots: 0, suit: 0, shield: false, preview: true };
@@ -5049,7 +5049,7 @@ function drawGem(g) {
 // Names: stand, walk0-5, jump, fly (each also with "fire" = arm out), front (pick screen), face (close-up).
 // A hero listed here uses its pictures; heroes not listed (or pictures not loaded yet) use the drawn body,
 // so nothing ever goes missing. To add a hero: render the pictures into art/<id>/ and add the id below.
-const ART_HEROES = { iron: true, thunder: true };     // value: does this hero have fly pictures?
+const ART_HEROES = { iron: true, thunder: true, star: false };   // value: does this hero have fly pictures?
 const ART_SCALE = 0.25;                      // pictures are 240x280; drawn 60x70 game pixels
 const ART = {};
 function artNames(id) {
@@ -5110,7 +5110,7 @@ function drawHero(p = player) {
   if (p.rot) { ctx.translate(0, 22); ctx.rotate(p.rot); ctx.translate(0, -22); }   // flips and spins
 
   if (p.fin && p.fin.type === "barrage") drawFinisherGear(p);   // Iron Spark's rails unfold
-  const hasArt = !!ART_HEROES[heroId] && drawHeroArt(p);
+  const hasArt = (heroId in ART_HEROES) && drawHeroArt(p);
   if (!hasArt) drawHeroBody(p, HEROES[heroId].look, moving, step);
 
   // Hammer: held up high while slamming, otherwise held out in front.
