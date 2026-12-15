@@ -153,7 +153,8 @@
   // -------------------------------------------------------------------------
   // 5. THE RULES OF FIGHTING
   // -------------------------------------------------------------------------
-  function floatText(x, y, text, color) { fight.texts.push({ x, y, text, color, t: 1.1 }); }
+  function floatText(x, y, text, color, big) { fight.texts.push({ x, y, text, color, t: big ? 2 : 1.1, big }); }
+  const bigMessage = (text, color) => floatText(WIDTH / 2, 100 + 24 * fight.texts.filter((t) => t.big).length, text, color, true);   // stacked, so two never overlap
   const centerX = (f) => f.x + f.w / 2;
   const centerY = (f) => f.y + f.h / 2;
   const alive = (f) => !f.out && f.respawnT <= 0;
@@ -195,10 +196,10 @@
     if (f.lives <= 0) {
       f.out = true;
       sounds.over();
-      floatText(WIDTH / 2, 120, f.name + " is out!", f.color);
+      bigMessage(f.name + " is out!", f.color);
     } else {
       f.respawnT = B.respawnWait;
-      floatText(WIDTH / 2, 120, f.name + " lost a life (" + f.lives + " left)", f.color);
+      bigMessage(f.name + " lost a life (" + f.lives + " left)", f.color);
     }
   }
 
@@ -467,7 +468,7 @@
     if (F.shake > 0) F.shake -= dt;
     if (F.flash > 0) F.flash -= dt * 1.5;
     if (F.banner && (F.banner.t -= dt) <= 0) F.banner = null;
-    for (const t of F.texts) { t.t -= dt; t.y -= 30 * dt; }
+    for (const t of F.texts) { t.t -= dt; if (!t.big) t.y -= 30 * dt; }
     F.texts = F.texts.filter((t) => t.t > 0);
     updateEffects(dt);
     if (F.countdown > 0) { F.countdown -= dt; edge.jump = edge.dash = edge.fin = false; return; }
@@ -744,11 +745,11 @@
     const labels = { arena: "Arena", hero: "Your hero", count: "Computer fighters", level: "Difficulty" };
     const A = ARENAS[settings.arena];
     rows.forEach((r, i) => {
-      const y = 78 + i * 44, sel = i === settings.row;
+      const y = 74 + i * 42, sel = i === settings.row;
       ctx.fillStyle = sel ? "#2a3168" : "#161a3a";
-      ctx.beginPath(); ctx.roundRect(30, y, 440, 38, 8); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(30, y, 440, 36, 8); ctx.fill();
       if (sel) { ctx.strokeStyle = "#ffe45e"; ctx.lineWidth = 3; ctx.stroke(); }
-      if (r === "go") { text("▶  FIGHT!", 250, y + 26, 22, "#7dff9a"); return; }
+      if (r === "go") { text("▶  FIGHT!", 250, y + 25, 22, "#7dff9a"); return; }
       let label = labels[r], value = "";
       if (r === "arena") value = (settings.arena + 1) + ". " + A.name;
       else if (r === "hero") value = HEROES[HERO_IDS[settings.hero]].name;
@@ -760,15 +761,15 @@
     });
     // right side: the arena, and who is fighting
     drawArenaPreview(A, 500, 78, 270);
-    text(A.tag, 635, 78 + 152 + 16, 14, "#cfd4f5");
+    text(A.tag, 635, 78 + 152 + 20, 14, "#cfd4f5");
     const ids = [HERO_IDS[settings.hero]];
     for (let i = 0; i < settings.count; i++) ids.push(HERO_IDS[settings.opp[i]]);
     ids.forEach((id, i) => {
       const cx = 500 + 270 / (ids.length * 2) * (1 + i * 2);
-      drawPreviewHero(id, cx, 270, 1.5);
-      text(i === 0 ? "You" : "CPU " + i, cx, 288, 13, COLORS[i]);
+      drawPreviewHero(id, cx, 350, 1.4);
+      text(i === 0 ? "You" : "CPU " + i, cx, 372, 13, COLORS[i]);
     });
-    text("↑ ↓ pick a row    ← → change it    Enter to fight    N to go back", WIDTH / 2, 430, 15, "#eef0ff");
+    text("↑ ↓ pick a row    ← → change it    Enter to fight    N to go back", WIDTH / 2, 438, 15, "#eef0ff");
   }
 
   function drawOver() {

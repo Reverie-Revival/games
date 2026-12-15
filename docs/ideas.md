@@ -16,12 +16,12 @@ Ideas we've talked about but not built. When one starts, move it into a game fol
 
 ## Hero Brawl (a Smash-style fighting mode for the Thunder Hero heroes)
 
-Designed by a kid. Written down 2026-12-14; nothing built yet. His list, tidied:
+Designed by a kid. Written down 2026-12-14. **Free Fight built 2026-12-14** (`thunder-hero/brawl.js`): 5 arenas, orbs, gold-orb finisher, 1-3 computer fighters with 3 difficulties, solo only. Still to do: teams, Play Together fights, Tournament, per-hero attack tuning with the kids. His list, tidied:
 
 - **Menus:** "Tournament" or "Free Fight", then one of 5 arenas, then your hero. (Tournament rules: to be decided.)
 - **Who fights:** with Play Together, people fight each other with their heroes. Alone, you choose the computer's
   hero(es), the difficulty and how many.
-- **Teams:** a team option, up to 4 teams of 10 at the very most.
+- **Teams:** a team option. (The list said up to 4 teams of 10; decided 2026-12-14 to keep it light like Smash: at most 4 fighters in a match, so teams would be 2 v 2 or 2 v 1 v 1.)
 - **Attacks:** different attacks and damage for each hero. Buttons to be decided.
 - **Health and lives:** a health bar per fighter across the top, everyone starts at 1,000. At 0 you restart with a
   full bar and one life fewer. 3 lives; when you're out you wait for the next round.
