@@ -4,7 +4,7 @@ const ROOT = arguments[0] || ".";
 const GAME = readFile(ROOT + "/thunder-hero/game.js");
 const BRAWL = readFile(ROOT + "/thunder-hero/brawl.js");
 const FAKE = readFile(ROOT + "/tools/tests/fake-browser.js");
-const PEEK = "globalThis.T = { get state() { return state; }, set state(v) { state = v; }, get heroes() { return heroes; } };";
+const PEEK = "globalThis.T = { get state() { return state; }, set state(v) { state = v; }, get heroes() { return heroes; }, get FIN() { return FINISHERS; } };";
 const SEED = "(function () { var seed = 777; Math.random = function () { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }; })();";
 let failures = 0;
 function fail(t) { failures++; print("FAIL " + t); }
@@ -137,13 +137,83 @@ function startWith(g, arena, level, count, hero) {
   F.orbs.length = 0; F.orbs.push(orb("power", 240)); me.atkCD = 0;
   key(g, "keydown", "x"); frames(g, 90); key(g, "keyup", "x");
   if (me.boostPct !== 5 || me.boostT < 80) fail("a power orb should give +5% for 90s (" + me.boostPct + "%, " + me.boostT + "s)");
-  F.orbs.length = 0; F.orbs.push(orb("gold", 240)); me.atkCD = 0;
-  key(g, "keydown", "x"); frames(g, 90); key(g, "keyup", "x");
-  if (!me.gold) fail("a gold orb should unlock the finisher");
-  cpu.inv = 0; cpu.x = 380; cpu.health = 1000;
+  if (F.orbs.some((o) => o.kind === "gold")) fail("there should be no gold orbs any more");
+  // Finisher: hold Z to charge (no orb needed), then press Z.
+  me.charge = 0; cpu.inv = 0; cpu.x = 380; cpu.health = 1000; cpu.think = 99; cpu.cmd = {};
+  tap(g, "z"); frames(g, 10);
+  if (me.charge >= 1 || me.fin) fail("a single Z press must not fire a finisher with an empty bar");
+  const secs = FINISHERS_CHARGE(g, me);
+  key(g, "keydown", "z"); frames(g, Math.round(60 * (secs * 0.5))); key(g, "keyup", "z");
+  if (!(me.charge > 0.35 && me.charge < 0.65)) fail("holding Z for half the time should half-fill the bar (" + me.charge + ")");
+  key(g, "keydown", "z"); frames(g, Math.round(60 * (secs * 0.6))); key(g, "keyup", "z");
+  if (me.charge < 1 || !me.gold) fail("holding Z long enough should fill the bar (" + me.charge + ")");
   tap(g, "z"); frames(g, 100);
   if (cpu.health > 760) fail("the finisher should do big damage (cpu health " + cpu.health + ")");
-  if (me.gold) fail("the finisher should use up the gold orb");
+  if (me.charge !== 0) fail("the finisher should empty the bar");
+}
+
+function FINISHERS_CHARGE(g, f) { return g.T.FIN[f.heroId].charge; }
+
+// 4B. Flying: Thunder Hero and Iron Spark double-tap Up to fly; the others can't.
+{
+  for (const [hero, canFly] of [[0, true], [1, false], [2, true], [3, false], [4, false]]) {
+    const g = world();
+    startWith(g, 0, 0, 1, hero);
+    const F = fightOf(g), me = F.fighters[0], cpu = F.fighters[1];
+    cpu.think = 99; cpu.cmd = {}; cpu.x = 700; cpu.inv = 99;
+    tap(g, "ArrowUp"); frames(g, 6); tap(g, "ArrowUp"); frames(g, 4);
+    if (me.flying !== canFly) fail("hero " + hero + ": double-tap Up should " + (canFly ? "" : "not ") + "fly (flying=" + me.flying + ")");
+    if (canFly) {
+      const y0 = me.y;
+      frames(g, 25);                                              // (a quick second tap would land)
+      key(g, "keydown", "ArrowUp"); frames(g, 40);
+      if (!(me.y < y0 - 60)) fail("hero " + hero + ": holding Up while flying should climb (" + y0 + " -> " + me.y + ")");
+      key(g, "keyup", "ArrowUp");
+      const y1 = me.y; frames(g, 30);
+      if (Math.abs(me.y - y1) > 25) fail("hero " + hero + ": flying with no keys should hover");
+      key(g, "keydown", "ArrowDown"); frames(g, 200); key(g, "keyup", "ArrowDown");
+      if (me.flying || !me.onGround) fail("hero " + hero + ": diving to the ground should land (flying=" + me.flying + ")");
+      tap(g, "ArrowUp"); frames(g, 6); tap(g, "ArrowUp"); frames(g, 3);
+      if (!me.flying) fail("hero " + hero + ": should be able to take off again");
+      frames(g, 60 * 12);
+      if (me.flying) fail("hero " + hero + ": fuel should run out");
+    }
+  }
+}
+
+// 4C. Teams and 8 fighters.
+{
+  const g = world();
+  const s = g.Brawl.debug.settings;
+  s.arena = 4; s.level = 1; s.count = 7; s.hero = 0; s.teamMode = true; s.myTeam = 0;
+  s.oppTeam = [0, 1, 1, 2, 2, 3, 3];
+  g.Brawl.debug.startFight();
+  frames(g, 160);
+  const F = fightOf(g);
+  if (F.fighters.length !== 8) fail("expected 8 fighters (" + F.fighters.length + ")");
+  const me = F.fighters[0], mate = F.fighters[1], foe = F.fighters[2];
+  if (me.team !== mate.team || me.team === foe.team) fail("teams were not assigned");
+  // a teammate's attack must not hurt a teammate
+  mate.x = me.x + 20; mate.y = me.y; mate.inv = 0; mate.health = 1000; mate.think = 99; mate.cmd = {};
+  for (const f of F.fighters) if (f !== me) { f.inv = 99; f.think = 99; f.cmd = {}; }
+  me.face = 1; me.atkCD = 0;
+  key(g, "keydown", "x"); frames(g, 40); key(g, "keyup", "x");
+  if (mate.health < 1000) fail("friendly fire: a teammate was hurt (" + mate.health + ")");
+  // finish: knock everyone but team 0 out; the match must end with a team win
+  for (const f of F.fighters) if (f.team !== 0) { f.out = true; f.lives = 0; }
+  frames(g, 30);
+  if (!F.over || !F.winner || F.winner.team !== 0) fail("a team match should end when one team is left (over=" + F.over + ")");
+}
+{
+  // a team with one team only must not be allowed to start from the menu
+  const g = world();
+  tap(g, "Enter"); tap(g, "ArrowDown"); tap(g, "Enter");
+  tap(g, "ArrowDown"); tap(g, "ArrowDown"); tap(g, "ArrowRight");   // game type: Teams
+  const s = g.Brawl.debug.settings;
+  if (!s.teamMode) fail("the game type row should switch to Teams");
+  s.oppTeam[0] = 0; s.myTeam = 0;
+  tap(g, "Enter");
+  if (g.T.state !== "bsetup") fail("one team only: the fight must not start (" + g.T.state + ")");
 }
 
 // 5. Play Together: a host and a second device, three players in the room, one computer.
@@ -170,8 +240,12 @@ function startWith(g, arena, level, count, hero) {
     if (H.T.state !== "mode") fail("online: a client must not be able to use the mode menu");
     tap(H, "ArrowDown"); tap(H, "Enter"); run(5);
     if (H.T.state !== "bsetup" || C.T.state !== "bsetup") fail("online: Free Fight should open the setup screen everywhere (" + H.T.state + "/" + C.T.state + ")");
-    tap(H, "ArrowDown"); tap(H, "ArrowRight"); tap(H, "ArrowRight"); run(5);   // computer count: at most 4 fighters in all
-    if (H.Brawl.debug.settings.count !== 1) fail("online: 3 players leave room for only 1 computer (count " + H.Brawl.debug.settings.count + ")");
+    H.Brawl.debug.settings.count = 1; run(5);   // 3 people + 1 computer
+    tap(H, "ArrowDown"); tap(H, "ArrowDown");                      // down to the computer count
+    for (let i = 0; i < 10; i++) tap(H, "ArrowRight");
+    run(5);
+    if (H.Brawl.debug.settings.count !== 5) fail("online: 3 players leave room for 5 computers (count " + H.Brawl.debug.settings.count + ")");
+    H.Brawl.debug.settings.count = 1; run(5);
     tap(H, "Enter"); run(5);
     if (H.T.state !== "bpick" || C.T.state !== "bpick") fail("online: hero picking should follow the setup (" + H.T.state + "/" + C.T.state + ")");
     tap(C, "3"); tap(C, "Enter"); run(5);
@@ -213,6 +287,51 @@ function startWith(g, arena, level, count, hero) {
     for (const m of [{ t: "k", k: "enter", d: 1 }, { t: "k", k: "p", d: 1 }, { t: "k", k: "n", d: 1 }, null, 5]) H.__handlers.onMessage("p2", m);
     if (H.T.state !== "brawl") fail("online: a client changed the host's screen (" + H.T.state + ")");
   } catch (e) { fail("online: " + e + " " + (e.stack || "").split("\n")[0]); }
+}
+
+// 6. Play Together with teams: 3 people + 5 computers = 8 fighters, each person picks a team.
+{
+  const team = [{ id: "p1", name: "One", color: "#69c9ff", host: true }, { id: "p2", name: "Two", color: "#ff7ab8" }, { id: "p3", name: "Three", color: "#7ee081" }];
+  const H = world("host"), C = world("client");
+  H.__handlers.onInit({ role: "host", myId: "p1", players: team });
+  C.__handlers.onInit({ role: "client", myId: "p2", players: team });
+  let biggest = 0;
+  function pump() {
+    for (const [data] of H.__out.splice(0)) {
+      if (data === "BACK") continue;
+      const text = JSON.stringify(data);
+      biggest = Math.max(biggest, text.length);
+      C.__handlers.onMessage("host", JSON.parse(text));
+    }
+    for (const [data] of C.__out.splice(0)) H.__handlers.onMessage("p2", JSON.parse(JSON.stringify(data)));
+  }
+  const run = (n) => { for (let i = 0; i < n; i++) { H.__frame(1000 / 60); pump(); C.__frame(1000 / 60); } };
+  try {
+    tap(H, "Enter"); run(3); tap(H, "ArrowDown"); tap(H, "Enter"); run(3);
+    const s = H.Brawl.debug.settings;
+    s.teamMode = false; s.count = 5; s.oppTeam = [1, 1, 1, 1, 1, 1, 1];
+    tap(H, "ArrowDown"); tap(H, "ArrowRight"); run(3);                 // Game type: Teams
+    if (!s.teamMode) fail("teams online: the host should be able to switch to Teams");
+    if (!C.Brawl.debug.settings.teamMode || C.Brawl.debug.settings.count !== 5) fail("teams online: the client should see Teams and 5 computers");
+    tap(H, "Enter"); run(3);
+    if (H.T.state !== "bpick") fail("teams online: should be picking heroes (" + H.T.state + ")");
+    // default teams: p1 and p3 on team 0, p2 on team 1; the computers are on team 1
+    tap(C, "t"); run(3);                                             // p2 moves to the next team
+    tap(H, "Enter"); tap(C, "Enter"); H.__handlers.onMessage("p3", { t: "k", k: "enter", d: 1 }); run(5);
+    if (H.T.state !== "brawl") fail("teams online: the fight should start (" + H.T.state + ")");
+    const HF = H.Brawl.debug.fight;
+    if (!HF || HF.fighters.length !== 8) fail("teams online: expected 8 fighters");
+    else {
+      const teams = HF.fighters.map((f) => f.team).join(",");
+      if (teams !== "0,2,0,1,1,1,1,1") fail("teams online: wrong teams " + teams);
+      run(200);
+      const CF = C.Brawl.debug.fight;
+      if (!CF || CF.fighters.length !== 8 || CF.fighters.map((f) => f.team).join(",") !== teams) fail("teams online: the client should see the same teams");
+      run(600);
+      if (biggest > 15000) fail("teams online: snapshot too big (" + biggest + ")");
+    }
+    print("teams online: 8 fighters, biggest snapshot " + biggest + " characters");
+  } catch (e) { fail("teams online: " + e + " " + (e.stack || "").split("\n")[0]); }
 }
 
 print(failures === 0 ? "Hero Brawl: ok" : failures + " FAIL");

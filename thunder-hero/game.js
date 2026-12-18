@@ -342,7 +342,7 @@ const together = net.role !== "solo";
 // The keys one hero uses. The same list is checked again on the host, so another device
 // can only ever press these.
 const HERO_KEYS = ["arrowleft", "arrowright", "arrowup", "arrowdown", " ", "w", "a", "s", "d", "shift", "c", "x", "z", "v",
-  "q", "e", "n", "enter", "p", "f", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+  "q", "e", "n", "t", "enter", "p", "f", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 // EVERY HERO HAS THEIR OWN "personal" values: hearts, hotbar, finisher charge, held keys...
 // The rules below were written for one hero, using the plain names `player`, `lives`, `bag`
